@@ -28,6 +28,7 @@ const (
 	fRefPK        = 2 // RowRef.pk
 	fRefSourceKey = 3 // RowRef.source_key
 	fRefWhole     = 4 // RowRef.whole
+	fRefNewLock   = 5 // RowRef.new_lock
 	fBatchRows    = 1 // Batch.rows
 	fBatchRefs    = 2 // Batch.refs
 	fBatchKeyIdx  = 3 // Batch.key_idx (packed)
@@ -42,14 +43,21 @@ type wireBatch struct {
 	b       core.Batch
 	end     bool
 	nrefs   int
-	rowSize []int // encoded size of each row
-	refSize []int // encoded size of each ref
-	idxSize int   // packed key_idx payload
-	size    int   // the Batch message
+	newLock []protocol.LockMode // RowRef.new_lock per ref, or nil
+	rowSize []int               // encoded size of each row
+	refSize []int               // encoded size of each ref
+	idxSize int                 // packed key_idx payload
+	size    int                 // the Batch message
 }
 
 func newWireBatch(field protowire.Number, b core.Batch, end bool) *wireBatch {
-	w := &wireBatch{field: field, b: b, end: end}
+	return newWireBatchMarked(field, b, end, nil)
+}
+
+// newWireBatchMarked is newWireBatch with each ref's new_lock from newLock
+// (aligned with b.Refs; nil or LOCK_NONE leaves it unset).
+func newWireBatchMarked(field protowire.Number, b core.Batch, end bool, newLock []protocol.LockMode) *wireBatch {
+	w := &wireBatch{field: field, b: b, end: end, newLock: newLock}
 	w.nrefs = len(b.Refs)
 	if len(b.Rows) < w.nrefs {
 		w.nrefs = len(b.Rows)
@@ -62,7 +70,7 @@ func newWireBatch(field protowire.Number, b core.Batch, end bool) *wireBatch {
 		w.size += 1 + protowire.SizeVarint(uint64(n)) + n
 	}
 	for i := 0; i < w.nrefs; i++ {
-		n := refSize(&b.Refs[i])
+		n := refSize(&b.Refs[i]) + w.lockSize(i)
 		w.refSize[i] = n
 		w.size += 1 + protowire.SizeVarint(uint64(n)) + n
 	}
@@ -121,6 +129,21 @@ func refSize(r *core.RowRef) int {
 	return n
 }
 
+// lock returns ref i's new_lock.
+func (w *wireBatch) lock(i int) protocol.LockMode {
+	if i < len(w.newLock) {
+		return w.newLock[i]
+	}
+	return protocol.LockMode_LOCK_NONE
+}
+
+func (w *wireBatch) lockSize(i int) int {
+	if m := w.lock(i); m != protocol.LockMode_LOCK_NONE {
+		return 1 + protowire.SizeVarint(uint64(m))
+	}
+	return 0
+}
+
 // fieldSize is the size of the batch as a field of its reply.
 func (w *wireBatch) fieldSize() int {
 	return protowire.SizeTag(w.field) + protowire.SizeBytes(w.size)
@@ -173,6 +196,10 @@ func (w *wireBatch) append(buf []byte) []byte {
 			buf = protowire.AppendTag(buf, fRefWhole, protowire.BytesType)
 			buf = protowire.AppendVarint(buf, uint64(rowSize(r.Whole)))
 			buf = appendRow(buf, r.Whole)
+		}
+		if m := w.lock(i); m != protocol.LockMode_LOCK_NONE {
+			buf = protowire.AppendTag(buf, fRefNewLock, protowire.VarintType)
+			buf = protowire.AppendVarint(buf, uint64(m))
 		}
 	}
 	if len(w.b.KeyIdx) > 0 {
@@ -246,4 +273,11 @@ func FrameReply(op protocol.Op, head proto.Message, fields []protowire.Number, b
 		f.batches = append(f.batches, newWireBatch(fields[i], bs[i], ends[i]))
 	}
 	return f.frame(op)
+}
+
+// FrameMarkedBatch encodes a ScanNextReply whose refs carry new_lock marks,
+// for tests (the same bytes as proto.Marshal of the message).
+func FrameMarkedBatch(b core.Batch, end bool, newLock []protocol.LockMode) ([]byte, error) {
+	f := &framed{batches: []*wireBatch{newWireBatchMarked(1, b, end, newLock)}}
+	return f.frame(protocol.OpScanNext)
 }

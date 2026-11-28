@@ -218,3 +218,33 @@ func BenchmarkFramedScanNext(b *testing.B) {
 		}
 	}
 }
+
+// TestMarkedBatchMatchesEncode: RowRef.new_lock written by hand is what
+// proto.Marshal writes (handoff #21).
+func TestMarkedBatchMatchesEncode(t *testing.T) {
+	r := rand.New(rand.NewSource(21))
+	modes := []protocol.LockMode{protocol.LockMode_LOCK_NONE, protocol.LockMode_LOCK_SHARED, protocol.LockMode_LOCK_EXCLUSIVE}
+	for i := 0; i < 2000; i++ {
+		b, end := randBatch(r), r.Intn(2) == 0
+		var marks []protocol.LockMode
+		if r.Intn(4) != 0 {
+			marks = make([]protocol.LockMode, len(b.Refs))
+			for j := range marks {
+				marks[j] = modes[r.Intn(len(modes))]
+			}
+		}
+		got, err := engine.FrameMarkedBatch(b, end, marks)
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := refBatch(b, end)
+		for j, ref := range want.Refs {
+			if j < len(marks) {
+				ref.NewLock = marks[j]
+			}
+		}
+		if w := encodeFrame(t, protocol.OpScanNext, &protocol.ScanNextReply{Batch: want}); !bytes.Equal(got, w) {
+			t.Fatalf("%d: marked batch frame differs", i)
+		}
+	}
+}
