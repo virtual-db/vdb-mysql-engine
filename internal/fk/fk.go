@@ -120,12 +120,12 @@ func (c *Checker) CheckParent(s core.Session, child *core.TableDef, fk mysqldef.
 	}
 	parent, ok := c.API.Catalog().TableByName(mysqldef.NS(fk.ParentDB), fk.ParentTable)
 	if !ok {
-		return &Error{Code: NoReferencedRow, Constraint: fk.Name, Msg: "Cannot add or update a child row: a foreign key constraint fails (parent table is missing)"}
+		return &Error{Code: NoReferencedRow, Constraint: Detail(child, fk), Msg: "Cannot add or update a child row: a foreign key constraint fails (parent table is missing)"}
 	}
 	pid, found := mysqldef.ParentIndex(&parent, fk)
 	pix := parent.Index(pid)
 	if !found || pix == nil {
-		return &Error{Code: NoReferencedRow, Constraint: fk.Name, Msg: "Cannot add or update a child row: a foreign key constraint fails (parent key is missing)"}
+		return &Error{Code: NoReferencedRow, Constraint: Detail(child, fk), Msg: "Cannot add or update a child row: a foreign key constraint fails (parent key is missing)"}
 	}
 	if !pix.EqualityProven {
 		return refused(child.ID, fk.Name)
@@ -144,7 +144,7 @@ func (c *Checker) CheckParent(s core.Session, child *core.TableDef, fk mysqldef.
 		return err
 	}
 	if !exists {
-		return &Error{Code: NoReferencedRow, Constraint: fk.Name, Msg: "Cannot add or update a child row: a foreign key constraint fails"}
+		return &Error{Code: NoReferencedRow, Constraint: Detail(child, fk), Msg: "Cannot add or update a child row: a foreign key constraint fails"}
 	}
 	return nil
 }
@@ -222,7 +222,7 @@ func (c *Checker) OnParentChange(s core.Session, parent *core.TableDef, oldRow, 
 				return err
 			}
 			if found {
-				return &Error{Code: RowIsReferenced, Constraint: f.Name, Msg: "Cannot delete or update a parent row: a foreign key constraint fails"}
+				return &Error{Code: RowIsReferenced, Constraint: Detail(&cdef, f), Msg: "Cannot delete or update a parent row: a foreign key constraint fails"}
 			}
 			continue
 		}
