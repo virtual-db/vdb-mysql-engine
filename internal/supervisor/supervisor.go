@@ -42,7 +42,7 @@ type Options struct {
 	Port                                           int
 	Networking                                     bool
 	SortBuffer, JoinBuffer, TmpTableSize           string
-	TemptableMaxRAM                                string
+	TemptableMaxRAM, BufferPool                    string
 	MaxConnections                                 int
 	TmpDir, FilesDir, ClientCert, ClientKey        string
 }
@@ -90,7 +90,7 @@ func (s *Supervisor) options(networking bool) Options {
 	return Options{Datadir: s.cfg.Datadir, Socket: s.socket, PidFile: filepath.Join(s.cfg.RunDir, "mysqld.pid"),
 		PluginDir: filepath.Join(s.cfg.Basedir, "lib", "plugin"), VdbSocket: s.vdbSocket, Port: s.cfg.ListenPort,
 		Networking: networking, SortBuffer: s.cfg.SortBuffer, JoinBuffer: s.cfg.JoinBuffer, TmpTableSize: s.cfg.TmpTableSize,
-		TemptableMaxRAM: s.cfg.TemptableMaxRAM, MaxConnections: s.cfg.MaxConnections, TmpDir: s.cfg.TmpDir,
+		TemptableMaxRAM: s.cfg.TemptableMaxRAM, BufferPool: s.cfg.BufferPool, MaxConnections: s.cfg.MaxConnections, TmpDir: s.cfg.TmpDir,
 		FilesDir: s.cfg.FilesDir, ClientCert: s.cfg.ClientCert, ClientKey: s.cfg.ClientKey}
 }
 

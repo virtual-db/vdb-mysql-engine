@@ -60,6 +60,7 @@ type Mysqld struct {
 	JoinBuffer      string
 	TmpTableSize    string
 	TemptableMaxRAM string
+	BufferPool      string
 	MaxConnections  int
 }
 
@@ -289,6 +290,7 @@ func LoadFrom(env func(string) (string, bool), readFile func(string) ([]byte, er
 	m.JoinBuffer = l.str("mysqld_join_buffer_size", class.JoinBuffer)
 	m.TmpTableSize = l.str("mysqld_tmp_table_size", class.TmpTableSize)
 	m.TemptableMaxRAM = l.str("mysqld_temptable_max_ram", class.TemptableMaxRAM)
+	m.BufferPool = l.str("mysqld_innodb_buffer_pool_size", class.BufferPool)
 	m.MaxConnections = l.integer(&e, "mysqld_max_connections", class.MaxConnections)
 
 	c.MemoryReserve = l.float(&e, "memory_reserve", 0.10, 0.01, 0.9)

@@ -17,7 +17,7 @@ default_tmp_storage_engine = InnoDB
 optimizer_switch = mrr=on,mrr_cost_based=off,batched_key_access=on
 skip-log-bin
 event_scheduler = OFF
-innodb_buffer_pool_size = 32M
+innodb_buffer_pool_size = {{.BufferPool}}
 sort_buffer_size = {{.SortBuffer}}
 join_buffer_size = {{.JoinBuffer}}
 tmp_table_size = {{.TmpTableSize}}
