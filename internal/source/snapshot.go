@@ -23,12 +23,16 @@ import (
 var MirroredSettings = []string{"time_zone", "sql_mode", "div_precision_increment", "collation_connection", "character_set_connection"}
 
 type snapshot struct {
-	a        *Adapter
-	info     core.SessionInfo
-	ctx      core.StmtContext
-	digest   string
-	conn     *sql.Conn
-	off      bool // VDB_SOURCE_SNAPSHOT=off: no transaction, any pooled connection
+	a      *Adapter
+	info   core.SessionInfo
+	ctx    core.StmtContext
+	digest string
+	conn   *sql.Conn
+	off    bool // VDB_SOURCE_SNAPSHOT=off: no transaction, any pooled connection
+	// io serializes the use of conn: a cursor reading ahead sends its next
+	// request from its own goroutine, while the statement may send others
+	// (a join's inner lookups) or end the snapshot. Taken before mu.
+	io       sync.Mutex
 	mu       sync.Mutex
 	opened   time.Time
 	lastUsed time.Time
@@ -67,6 +71,8 @@ func (s *snapshot) reserve() error {
 
 // Start opens the consistent snapshot on the reserved connection.
 func (s *snapshot) Start() error {
+	s.io.Lock()
+	defer s.io.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.off {
@@ -134,6 +140,8 @@ func (s *snapshot) idleFor() time.Duration {
 
 // expire closes an idle snapshot; its next request fails or reopens.
 func (s *snapshot) expire() {
+	s.io.Lock()
+	defer s.io.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed || s.expired {
@@ -206,6 +214,8 @@ func ErrTooOld(maxAge time.Duration) error {
 }
 
 func (s *snapshot) run(d *core.TableDef, sh shaped) ([][]core.Value, error) {
+	s.io.Lock()
+	defer s.io.Unlock()
 	q, err := s.before()
 	if err != nil {
 		return nil, err
@@ -285,7 +295,15 @@ func (s *snapshot) Scan(req core.SourceScan) (core.SourceCursor, error) {
 	if s.a.rowLen != nil {
 		c.rowBytes = int(s.a.rowLen(d))
 	}
-	return c, nil
+	return s.ahead(c), nil
+}
+
+// ahead wraps a cursor in read-ahead when VDB_SOURCE_READ_AHEAD is on.
+func (s *snapshot) ahead(c core.SourceCursor) core.SourceCursor {
+	if !s.a.cfg.ReadAhead {
+		return c
+	}
+	return newAheadCursor(c)
 }
 
 // pager reads one page per Next; each page is read to its end before the
@@ -526,7 +544,7 @@ func (s *snapshot) Lookup(t core.TableID, idx core.IndexID, keys []core.Key, col
 		}
 		vals[i] = v
 	}
-	return s.keys(d, cols, icols, vals, ShapeKeyBatch, false), nil
+	return s.ahead(s.keys(d, cols, icols, vals, ShapeKeyBatch, false)), nil
 }
 
 // keys returns the cursor over the rows matching vals on keyCols.
@@ -759,11 +777,13 @@ func (s *snapshot) ByColumns(t core.TableID, cols core.ColumnSet, values []core.
 	for i, v := range values {
 		vals[i] = v
 	}
-	return s.keys(d, want, cols, vals, ShapeColumns, false), nil
+	return s.ahead(s.keys(d, want, cols, vals, ShapeColumns, false)), nil
 }
 
 // Close commits the read-only transaction and returns the connection.
 func (s *snapshot) Close() error {
+	s.io.Lock()
+	defer s.io.Unlock()
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
