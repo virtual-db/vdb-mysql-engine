@@ -39,6 +39,8 @@ const (
 	OpAutoIncrement Op = 0x34
 	OpTruncate      Op = 0x35
 	OpDeleteAll     Op = 0x36
+	OpUpdateBatch   Op = 0x37
+	OpDeleteBatch   Op = 0x38
 	OpCatalog       Op = 0x40
 	OpAlter         Op = 0x41
 	OpAlterRows     Op = 0x42
@@ -87,7 +89,7 @@ var opNames = map[Op]string{
 	OpStmtRollback: "StmtRollback", OpCommit: "Commit", OpRollback: "Rollback", OpSavepoint: "Savepoint",
 	OpRollbackTo: "RollbackTo", OpRelease: "Release", OpSnapshot: "Snapshot", OpScanOpen: "ScanOpen",
 	OpScanNext: "ScanNext", OpScanClose: "ScanClose", OpLookup: "Lookup", OpLookupNext: "LookupNext",
-	OpCount: "Count", OpStats: "Stats", OpUnlock: "Unlock", OpInsert: "Insert", OpInsertBatch: "InsertBatch", OpUpdate: "Update",
+	OpCount: "Count", OpStats: "Stats", OpUnlock: "Unlock", OpInsert: "Insert", OpInsertBatch: "InsertBatch", OpUpdate: "Update", OpUpdateBatch: "UpdateBatch", OpDeleteBatch: "DeleteBatch",
 	OpDelete: "Delete", OpAutoIncrement: "AutoIncrement", OpTruncate: "Truncate", OpCatalog: "Catalog",
 	OpAlter: "Alter", OpAlterRows: "AlterRows", OpAlterPut: "AlterPut", OpSessionEnd: "SessionEnd",
 	OpKill: "Kill", OpAuthBegin: "AuthBegin", OpAuthAnswer: "AuthAnswer", OpAuthPass: "AuthPass",

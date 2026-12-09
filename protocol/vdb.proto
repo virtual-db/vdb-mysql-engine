@@ -156,6 +156,15 @@ message TableOpenReply {
   repeated FetchMode fetch = 5;
   bool shadow_check = 6;
   uint32 identity = 7; // 0xFFFF: no usable key
+  // batch_update and batch_delete: vdb.so may send this table's updates or
+  // deletes of one statement in UpdateBatch or DeleteBatch (between mysqld's
+  // start_bulk_* and end_bulk_* calls). False while a write to the table can
+  // change other rows (a foreign key that references it with CASCADE, SET
+  // NULL or SET DEFAULT), since the statement could read those rows before
+  // the batch is sent.
+  bool batch_update = 8;
+  bool batch_delete = 9;
+  uint32 batch_rows = 10; // rows per UpdateBatch or DeleteBatch (VDB_WRITE_BATCH); 0: no batches
 }
 
 enum Isolation {
@@ -452,6 +461,20 @@ message Update {
 message Delete {
   uint32 table = 1;
   RowRef old = 2;
+}
+
+// UpdateBatch and DeleteBatch: rows of one statement, applied in order as
+// Update and Delete would apply them one at a time. Applying stops at the
+// first error. Reply: InsertReply, one result per row applied or failed (the
+// last result is the error; rows after it were not applied).
+message UpdateBatch {
+  uint32 table = 1;
+  repeated Update rows = 2;
+}
+
+message DeleteBatch {
+  uint32 table = 1;
+  repeated Delete rows = 2;
 }
 
 message AutoIncrement {

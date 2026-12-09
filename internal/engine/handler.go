@@ -33,6 +33,7 @@ type Config struct {
 	BatchRows        int
 	BatchBytes       int
 	InsertBatch      int
+	WriteBatch       int // rows per UpdateBatch/DeleteBatch; 0: vdb.so sends rows one at a time
 	AutoIncrementGap uint64
 	// StatementStarted, when set, is told each statement's start (the Source
 	// adapter checks the snapshot's age only between statements, SD-2);
@@ -482,6 +483,33 @@ func (c *conn) handle(op protocol.Op, body []byte) (any, error) {
 		}
 		old := toRef(m.Old)
 		return &protocol.Empty{}, c.DeleteRow(s, core.TableID(m.Table), old, old.Whole, 0)
+	case protocol.OpUpdateBatch:
+		m, err := decode[protocol.UpdateBatch](body)
+		if err != nil {
+			return nil, err
+		}
+		s, err := c.session()
+		if err != nil {
+			return nil, err
+		}
+		return c.applyBatch(len(m.Rows), func(i int) error {
+			u := m.Rows[i]
+			old := toRef(u.Old)
+			return c.UpdateRow(s, core.TableID(m.Table), old, old.Whole, toRow(u.Row), toImages(u.Images), 0, "")
+		})
+	case protocol.OpDeleteBatch:
+		m, err := decode[protocol.DeleteBatch](body)
+		if err != nil {
+			return nil, err
+		}
+		s, err := c.session()
+		if err != nil {
+			return nil, err
+		}
+		return c.applyBatch(len(m.Rows), func(i int) error {
+			old := toRef(m.Rows[i].Old)
+			return c.DeleteRow(s, core.TableID(m.Table), old, old.Whole, 0)
+		})
 	case protocol.OpAutoIncrement:
 		m, err := decode[protocol.AutoIncrement](body)
 		if err != nil {
@@ -570,8 +598,36 @@ func (c *conn) tableOpen(m *protocol.TableOpen) (proto.Message, error) {
 	for _, col := range d.Columns {
 		rep.Fetch = append(rep.Fetch, fetchOf(col.Fetch))
 	}
+	if c.h.cfg.WriteBatch > 0 {
+		rep.BatchRows = uint32(c.h.cfg.WriteBatch)
+		rep.BatchUpdate, rep.BatchDelete = c.batchable(&d)
+	}
 	c.seen[d.ID] = d.Version
 	return rep, nil
+}
+
+// batchable reports whether a statement's updates and deletes of d may be
+// sent in batches: not while a foreign key references d with an action that
+// changes other rows (CASCADE, SET NULL, SET DEFAULT), because the statement
+// could read those rows before a batch is applied. RESTRICT and NO ACTION
+// only check, and their errors stop the batch at the row where they occur.
+func (c *conn) batchable(d *core.TableDef) (update, del bool) {
+	update, del = true, true
+	acts := func(a mysqldef.FKAction) bool { return a != mysqldef.FKRestrict && a != mysqldef.FKNoAction }
+	for _, t := range c.h.api.Catalog().Tables() {
+		for _, f := range mysqldef.Tab(&t).ForeignKeys {
+			if !strings.EqualFold(f.ParentDB, mysqldef.DB(d)) || !strings.EqualFold(f.ParentTable, d.Name) {
+				continue
+			}
+			if acts(f.OnUpdate) {
+				update = false
+			}
+			if acts(f.OnDelete) {
+				del = false
+			}
+		}
+	}
+	return update, del
 }
 
 func (c *conn) next(cur core.Cursor, max int) (core.Batch, bool, error) {
@@ -885,6 +941,26 @@ func (c *conn) insert(t uint32, prows []*protocol.Row, pims []*protocol.Images) 
 	return rep, nil
 }
 
+// applyBatch applies n rows in order, as n single requests would, and stops
+// at the first error. A row's error is its result (the last one), so vdb.so
+// reports it at that row; an error that ends the whole call (a lock wait
+// timeout, a deadlock, a kill) is the reply's error, as it would be for the
+// single request.
+func (c *conn) applyBatch(n int, apply func(i int) error) (proto.Message, error) {
+	rep := &protocol.InsertReply{Results: make([]*protocol.WriteResult, 0, n)}
+	for i := 0; i < n; i++ {
+		if err := apply(i); err != nil {
+			if !perRow(err) && !isRowError(err) {
+				return nil, err
+			}
+			rep.Results = append(rep.Results, &protocol.WriteResult{Error: toError(err)})
+			return rep, nil
+		}
+		rep.Results = append(rep.Results, &protocol.WriteResult{Ok: true})
+	}
+	return rep, nil
+}
+
 func (c *conn) alterRows(m *protocol.AlterRows) (any, error) {
 	s, err := c.session()
 	if err != nil {
@@ -907,3 +983,10 @@ func (c *conn) alterRows(m *protocol.AlterRows) (any, error) {
 }
 
 func lower(s string) string { return strings.ToLower(s) }
+
+// isRowError reports whether err belongs to the row being written (a
+// duplicate key) rather than the whole call.
+func isRowError(err error) bool {
+	ce, ok := err.(*core.Error)
+	return ok && ce.Code == core.ErrDuplicateKey
+}
