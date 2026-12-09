@@ -40,6 +40,7 @@ type Source struct {
 	BatchRows      int
 	BatchBytes     int
 	LookupBatch    int
+	ReadAhead      bool // VDB_SOURCE_READ_AHEAD: send a cursor's next Source request while its last batch is used
 	EnvID          string
 }
 
@@ -263,6 +264,7 @@ func LoadFrom(env func(string) (string, bool), readFile func(string) ([]byte, er
 	s.BatchRows = l.integer(&e, "batch_rows", 4096)
 	s.BatchBytes = l.integer(&e, "batch_bytes", 524288)
 	s.LookupBatch = l.integer(&e, "lookup_batch", 1000)
+	s.ReadAhead = l.onOff(&e, "source_read_ahead", true)
 	if s.BatchRows == 0 || s.BatchBytes == 0 || s.LookupBatch == 0 {
 		e.add("batch_rows", "batch sizes must be above zero")
 	}
