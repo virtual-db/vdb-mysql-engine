@@ -30,6 +30,9 @@ func TestDefaults(t *testing.T) {
 	if c.Source.Port != 3306 || c.Source.BatchRows != 4096 || c.MemoryReserve != 0.10 || c.SchemaPoll != time.Minute || c.Source.MaxConnections != Classes["small"].SourceMaxConnections {
 		t.Fatalf("defaults: %+v", c)
 	}
+	if c.Mysqld.ConfDir != "/etc/vdb/mysqld.conf.d" || c.Mysqld.TmpTableSize != "256M" || c.Mysqld.TemptableMaxRAM != "1G" {
+		t.Fatalf("mysqld defaults: %+v", c.Mysqld)
+	}
 }
 
 func TestPrecedenceAndErrors(t *testing.T) {
