@@ -1847,14 +1847,23 @@ func (x *IndexFlags) GetEqualityProven() bool {
 }
 
 type TableOpenReply struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Table         uint32                 `protobuf:"varint,1,opt,name=table,proto3" json:"table,omitempty"`
-	Version       uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
-	Kind          TableKind              `protobuf:"varint,3,opt,name=kind,proto3,enum=vdb.TableKind" json:"kind,omitempty"`
-	Indexes       []*IndexFlags          `protobuf:"bytes,4,rep,name=indexes,proto3" json:"indexes,omitempty"`
-	Fetch         []FetchMode            `protobuf:"varint,5,rep,packed,name=fetch,proto3,enum=vdb.FetchMode" json:"fetch,omitempty"`
-	ShadowCheck   bool                   `protobuf:"varint,6,opt,name=shadow_check,json=shadowCheck,proto3" json:"shadow_check,omitempty"`
-	Identity      uint32                 `protobuf:"varint,7,opt,name=identity,proto3" json:"identity,omitempty"` // 0xFFFF: no usable key
+	state       protoimpl.MessageState `protogen:"open.v1"`
+	Table       uint32                 `protobuf:"varint,1,opt,name=table,proto3" json:"table,omitempty"`
+	Version     uint64                 `protobuf:"varint,2,opt,name=version,proto3" json:"version,omitempty"`
+	Kind        TableKind              `protobuf:"varint,3,opt,name=kind,proto3,enum=vdb.TableKind" json:"kind,omitempty"`
+	Indexes     []*IndexFlags          `protobuf:"bytes,4,rep,name=indexes,proto3" json:"indexes,omitempty"`
+	Fetch       []FetchMode            `protobuf:"varint,5,rep,packed,name=fetch,proto3,enum=vdb.FetchMode" json:"fetch,omitempty"`
+	ShadowCheck bool                   `protobuf:"varint,6,opt,name=shadow_check,json=shadowCheck,proto3" json:"shadow_check,omitempty"`
+	Identity    uint32                 `protobuf:"varint,7,opt,name=identity,proto3" json:"identity,omitempty"` // 0xFFFF: no usable key
+	// batch_update and batch_delete: vdb.so may send this table's updates or
+	// deletes of one statement in UpdateBatch or DeleteBatch (between mysqld's
+	// start_bulk_* and end_bulk_* calls). False while a write to the table can
+	// change other rows (a foreign key that references it with CASCADE, SET
+	// NULL or SET DEFAULT), since the statement could read those rows before
+	// the batch is sent.
+	BatchUpdate   bool   `protobuf:"varint,8,opt,name=batch_update,json=batchUpdate,proto3" json:"batch_update,omitempty"`
+	BatchDelete   bool   `protobuf:"varint,9,opt,name=batch_delete,json=batchDelete,proto3" json:"batch_delete,omitempty"`
+	BatchRows     uint32 `protobuf:"varint,10,opt,name=batch_rows,json=batchRows,proto3" json:"batch_rows,omitempty"` // rows per UpdateBatch or DeleteBatch (VDB_WRITE_BATCH); 0: no batches
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1934,6 +1943,27 @@ func (x *TableOpenReply) GetShadowCheck() bool {
 func (x *TableOpenReply) GetIdentity() uint32 {
 	if x != nil {
 		return x.Identity
+	}
+	return 0
+}
+
+func (x *TableOpenReply) GetBatchUpdate() bool {
+	if x != nil {
+		return x.BatchUpdate
+	}
+	return false
+}
+
+func (x *TableOpenReply) GetBatchDelete() bool {
+	if x != nil {
+		return x.BatchDelete
+	}
+	return false
+}
+
+func (x *TableOpenReply) GetBatchRows() uint32 {
+	if x != nil {
+		return x.BatchRows
 	}
 	return 0
 }
@@ -3727,6 +3757,114 @@ func (x *Delete) GetOld() *RowRef {
 	return nil
 }
 
+// UpdateBatch and DeleteBatch: rows of one statement, applied in order as
+// Update and Delete would apply them one at a time. Applying stops at the
+// first error. Reply: InsertReply, one result per row applied or failed (the
+// last result is the error; rows after it were not applied).
+type UpdateBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Table         uint32                 `protobuf:"varint,1,opt,name=table,proto3" json:"table,omitempty"`
+	Rows          []*Update              `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *UpdateBatch) Reset() {
+	*x = UpdateBatch{}
+	mi := &file_vdb_proto_msgTypes[43]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *UpdateBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*UpdateBatch) ProtoMessage() {}
+
+func (x *UpdateBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_vdb_proto_msgTypes[43]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use UpdateBatch.ProtoReflect.Descriptor instead.
+func (*UpdateBatch) Descriptor() ([]byte, []int) {
+	return file_vdb_proto_rawDescGZIP(), []int{43}
+}
+
+func (x *UpdateBatch) GetTable() uint32 {
+	if x != nil {
+		return x.Table
+	}
+	return 0
+}
+
+func (x *UpdateBatch) GetRows() []*Update {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
+type DeleteBatch struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Table         uint32                 `protobuf:"varint,1,opt,name=table,proto3" json:"table,omitempty"`
+	Rows          []*Delete              `protobuf:"bytes,2,rep,name=rows,proto3" json:"rows,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeleteBatch) Reset() {
+	*x = DeleteBatch{}
+	mi := &file_vdb_proto_msgTypes[44]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeleteBatch) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeleteBatch) ProtoMessage() {}
+
+func (x *DeleteBatch) ProtoReflect() protoreflect.Message {
+	mi := &file_vdb_proto_msgTypes[44]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeleteBatch.ProtoReflect.Descriptor instead.
+func (*DeleteBatch) Descriptor() ([]byte, []int) {
+	return file_vdb_proto_rawDescGZIP(), []int{44}
+}
+
+func (x *DeleteBatch) GetTable() uint32 {
+	if x != nil {
+		return x.Table
+	}
+	return 0
+}
+
+func (x *DeleteBatch) GetRows() []*Delete {
+	if x != nil {
+		return x.Rows
+	}
+	return nil
+}
+
 type AutoIncrement struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Table         uint32                 `protobuf:"varint,1,opt,name=table,proto3" json:"table,omitempty"`
@@ -3737,7 +3875,7 @@ type AutoIncrement struct {
 
 func (x *AutoIncrement) Reset() {
 	*x = AutoIncrement{}
-	mi := &file_vdb_proto_msgTypes[43]
+	mi := &file_vdb_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3749,7 +3887,7 @@ func (x *AutoIncrement) String() string {
 func (*AutoIncrement) ProtoMessage() {}
 
 func (x *AutoIncrement) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[43]
+	mi := &file_vdb_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3762,7 +3900,7 @@ func (x *AutoIncrement) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoIncrement.ProtoReflect.Descriptor instead.
 func (*AutoIncrement) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{43}
+	return file_vdb_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *AutoIncrement) GetTable() uint32 {
@@ -3789,7 +3927,7 @@ type AutoIncrementReply struct {
 
 func (x *AutoIncrementReply) Reset() {
 	*x = AutoIncrementReply{}
-	mi := &file_vdb_proto_msgTypes[44]
+	mi := &file_vdb_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3801,7 +3939,7 @@ func (x *AutoIncrementReply) String() string {
 func (*AutoIncrementReply) ProtoMessage() {}
 
 func (x *AutoIncrementReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[44]
+	mi := &file_vdb_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3814,7 +3952,7 @@ func (x *AutoIncrementReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AutoIncrementReply.ProtoReflect.Descriptor instead.
 func (*AutoIncrementReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{44}
+	return file_vdb_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *AutoIncrementReply) GetFirst() uint64 {
@@ -3840,7 +3978,7 @@ type Truncate struct {
 
 func (x *Truncate) Reset() {
 	*x = Truncate{}
-	mi := &file_vdb_proto_msgTypes[45]
+	mi := &file_vdb_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3852,7 +3990,7 @@ func (x *Truncate) String() string {
 func (*Truncate) ProtoMessage() {}
 
 func (x *Truncate) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[45]
+	mi := &file_vdb_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3865,7 +4003,7 @@ func (x *Truncate) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Truncate.ProtoReflect.Descriptor instead.
 func (*Truncate) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{45}
+	return file_vdb_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *Truncate) GetTable() uint32 {
@@ -3887,7 +4025,7 @@ type DeleteAll struct {
 
 func (x *DeleteAll) Reset() {
 	*x = DeleteAll{}
-	mi := &file_vdb_proto_msgTypes[46]
+	mi := &file_vdb_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3899,7 +4037,7 @@ func (x *DeleteAll) String() string {
 func (*DeleteAll) ProtoMessage() {}
 
 func (x *DeleteAll) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[46]
+	mi := &file_vdb_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3912,7 +4050,7 @@ func (x *DeleteAll) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAll.ProtoReflect.Descriptor instead.
 func (*DeleteAll) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{46}
+	return file_vdb_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *DeleteAll) GetTable() uint32 {
@@ -3935,7 +4073,7 @@ type DeleteAllReply struct {
 
 func (x *DeleteAllReply) Reset() {
 	*x = DeleteAllReply{}
-	mi := &file_vdb_proto_msgTypes[47]
+	mi := &file_vdb_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -3947,7 +4085,7 @@ func (x *DeleteAllReply) String() string {
 func (*DeleteAllReply) ProtoMessage() {}
 
 func (x *DeleteAllReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[47]
+	mi := &file_vdb_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -3960,7 +4098,7 @@ func (x *DeleteAllReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DeleteAllReply.ProtoReflect.Descriptor instead.
 func (*DeleteAllReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{47}
+	return file_vdb_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *DeleteAllReply) GetDeleted() uint64 {
@@ -3996,7 +4134,7 @@ type ColumnDef struct {
 
 func (x *ColumnDef) Reset() {
 	*x = ColumnDef{}
-	mi := &file_vdb_proto_msgTypes[48]
+	mi := &file_vdb_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4008,7 +4146,7 @@ func (x *ColumnDef) String() string {
 func (*ColumnDef) ProtoMessage() {}
 
 func (x *ColumnDef) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[48]
+	mi := &file_vdb_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4021,7 +4159,7 @@ func (x *ColumnDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ColumnDef.ProtoReflect.Descriptor instead.
 func (*ColumnDef) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{48}
+	return file_vdb_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *ColumnDef) GetName() string {
@@ -4116,7 +4254,7 @@ type IndexDef struct {
 
 func (x *IndexDef) Reset() {
 	*x = IndexDef{}
-	mi := &file_vdb_proto_msgTypes[49]
+	mi := &file_vdb_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4128,7 +4266,7 @@ func (x *IndexDef) String() string {
 func (*IndexDef) ProtoMessage() {}
 
 func (x *IndexDef) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[49]
+	mi := &file_vdb_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4141,7 +4279,7 @@ func (x *IndexDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IndexDef.ProtoReflect.Descriptor instead.
 func (*IndexDef) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{49}
+	return file_vdb_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *IndexDef) GetName() string {
@@ -4209,7 +4347,7 @@ type ForeignKeyDef struct {
 
 func (x *ForeignKeyDef) Reset() {
 	*x = ForeignKeyDef{}
-	mi := &file_vdb_proto_msgTypes[50]
+	mi := &file_vdb_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4221,7 +4359,7 @@ func (x *ForeignKeyDef) String() string {
 func (*ForeignKeyDef) ProtoMessage() {}
 
 func (x *ForeignKeyDef) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[50]
+	mi := &file_vdb_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4234,7 +4372,7 @@ func (x *ForeignKeyDef) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ForeignKeyDef.ProtoReflect.Descriptor instead.
 func (*ForeignKeyDef) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{50}
+	return file_vdb_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *ForeignKeyDef) GetName() string {
@@ -4308,7 +4446,7 @@ type TableDefinition struct {
 
 func (x *TableDefinition) Reset() {
 	*x = TableDefinition{}
-	mi := &file_vdb_proto_msgTypes[51]
+	mi := &file_vdb_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4320,7 +4458,7 @@ func (x *TableDefinition) String() string {
 func (*TableDefinition) ProtoMessage() {}
 
 func (x *TableDefinition) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[51]
+	mi := &file_vdb_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4333,7 +4471,7 @@ func (x *TableDefinition) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TableDefinition.ProtoReflect.Descriptor instead.
 func (*TableDefinition) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{51}
+	return file_vdb_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *TableDefinition) GetDatabase() string {
@@ -4398,7 +4536,7 @@ type Catalog struct {
 
 func (x *Catalog) Reset() {
 	*x = Catalog{}
-	mi := &file_vdb_proto_msgTypes[52]
+	mi := &file_vdb_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4410,7 +4548,7 @@ func (x *Catalog) String() string {
 func (*Catalog) ProtoMessage() {}
 
 func (x *Catalog) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[52]
+	mi := &file_vdb_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4423,7 +4561,7 @@ func (x *Catalog) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Catalog.ProtoReflect.Descriptor instead.
 func (*Catalog) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{52}
+	return file_vdb_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *Catalog) GetKind() CatalogKind {
@@ -4472,7 +4610,7 @@ type CatalogReply struct {
 
 func (x *CatalogReply) Reset() {
 	*x = CatalogReply{}
-	mi := &file_vdb_proto_msgTypes[53]
+	mi := &file_vdb_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4484,7 +4622,7 @@ func (x *CatalogReply) String() string {
 func (*CatalogReply) ProtoMessage() {}
 
 func (x *CatalogReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[53]
+	mi := &file_vdb_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4497,7 +4635,7 @@ func (x *CatalogReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CatalogReply.ProtoReflect.Descriptor instead.
 func (*CatalogReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{53}
+	return file_vdb_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *CatalogReply) GetTable() uint32 {
@@ -4535,7 +4673,7 @@ type Alter struct {
 
 func (x *Alter) Reset() {
 	*x = Alter{}
-	mi := &file_vdb_proto_msgTypes[54]
+	mi := &file_vdb_proto_msgTypes[56]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4547,7 +4685,7 @@ func (x *Alter) String() string {
 func (*Alter) ProtoMessage() {}
 
 func (x *Alter) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[54]
+	mi := &file_vdb_proto_msgTypes[56]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4560,7 +4698,7 @@ func (x *Alter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Alter.ProtoReflect.Descriptor instead.
 func (*Alter) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{54}
+	return file_vdb_proto_rawDescGZIP(), []int{56}
 }
 
 func (x *Alter) GetTable() uint32 {
@@ -4616,7 +4754,7 @@ type AlterReply struct {
 
 func (x *AlterReply) Reset() {
 	*x = AlterReply{}
-	mi := &file_vdb_proto_msgTypes[55]
+	mi := &file_vdb_proto_msgTypes[57]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4628,7 +4766,7 @@ func (x *AlterReply) String() string {
 func (*AlterReply) ProtoMessage() {}
 
 func (x *AlterReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[55]
+	mi := &file_vdb_proto_msgTypes[57]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4641,7 +4779,7 @@ func (x *AlterReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlterReply.ProtoReflect.Descriptor instead.
 func (*AlterReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{55}
+	return file_vdb_proto_rawDescGZIP(), []int{57}
 }
 
 func (x *AlterReply) GetVerdict() AlterVerdict {
@@ -4674,7 +4812,7 @@ type AlterRows struct {
 
 func (x *AlterRows) Reset() {
 	*x = AlterRows{}
-	mi := &file_vdb_proto_msgTypes[56]
+	mi := &file_vdb_proto_msgTypes[58]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4686,7 +4824,7 @@ func (x *AlterRows) String() string {
 func (*AlterRows) ProtoMessage() {}
 
 func (x *AlterRows) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[56]
+	mi := &file_vdb_proto_msgTypes[58]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4699,7 +4837,7 @@ func (x *AlterRows) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlterRows.ProtoReflect.Descriptor instead.
 func (*AlterRows) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{56}
+	return file_vdb_proto_rawDescGZIP(), []int{58}
 }
 
 func (x *AlterRows) GetTable() uint32 {
@@ -4720,7 +4858,7 @@ type AlterPut struct {
 
 func (x *AlterPut) Reset() {
 	*x = AlterPut{}
-	mi := &file_vdb_proto_msgTypes[57]
+	mi := &file_vdb_proto_msgTypes[59]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4732,7 +4870,7 @@ func (x *AlterPut) String() string {
 func (*AlterPut) ProtoMessage() {}
 
 func (x *AlterPut) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[57]
+	mi := &file_vdb_proto_msgTypes[59]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4745,7 +4883,7 @@ func (x *AlterPut) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AlterPut.ProtoReflect.Descriptor instead.
 func (*AlterPut) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{57}
+	return file_vdb_proto_rawDescGZIP(), []int{59}
 }
 
 func (x *AlterPut) GetTable() uint32 {
@@ -4778,7 +4916,7 @@ type Kill struct {
 
 func (x *Kill) Reset() {
 	*x = Kill{}
-	mi := &file_vdb_proto_msgTypes[58]
+	mi := &file_vdb_proto_msgTypes[60]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4790,7 +4928,7 @@ func (x *Kill) String() string {
 func (*Kill) ProtoMessage() {}
 
 func (x *Kill) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[58]
+	mi := &file_vdb_proto_msgTypes[60]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4803,7 +4941,7 @@ func (x *Kill) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Kill.ProtoReflect.Descriptor instead.
 func (*Kill) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{58}
+	return file_vdb_proto_rawDescGZIP(), []int{60}
 }
 
 func (x *Kill) GetConnId() uint64 {
@@ -4826,7 +4964,7 @@ type AuthBegin struct {
 
 func (x *AuthBegin) Reset() {
 	*x = AuthBegin{}
-	mi := &file_vdb_proto_msgTypes[59]
+	mi := &file_vdb_proto_msgTypes[61]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4838,7 +4976,7 @@ func (x *AuthBegin) String() string {
 func (*AuthBegin) ProtoMessage() {}
 
 func (x *AuthBegin) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[59]
+	mi := &file_vdb_proto_msgTypes[61]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4851,7 +4989,7 @@ func (x *AuthBegin) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthBegin.ProtoReflect.Descriptor instead.
 func (*AuthBegin) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{59}
+	return file_vdb_proto_rawDescGZIP(), []int{61}
 }
 
 func (x *AuthBegin) GetUser() string {
@@ -4902,7 +5040,7 @@ type AuthBeginReply struct {
 
 func (x *AuthBeginReply) Reset() {
 	*x = AuthBeginReply{}
-	mi := &file_vdb_proto_msgTypes[60]
+	mi := &file_vdb_proto_msgTypes[62]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4914,7 +5052,7 @@ func (x *AuthBeginReply) String() string {
 func (*AuthBeginReply) ProtoMessage() {}
 
 func (x *AuthBeginReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[60]
+	mi := &file_vdb_proto_msgTypes[62]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4927,7 +5065,7 @@ func (x *AuthBeginReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthBeginReply.ProtoReflect.Descriptor instead.
 func (*AuthBeginReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{60}
+	return file_vdb_proto_rawDescGZIP(), []int{62}
 }
 
 func (x *AuthBeginReply) GetScramble() []byte {
@@ -4974,7 +5112,7 @@ type AuthAnswer struct {
 
 func (x *AuthAnswer) Reset() {
 	*x = AuthAnswer{}
-	mi := &file_vdb_proto_msgTypes[61]
+	mi := &file_vdb_proto_msgTypes[63]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -4986,7 +5124,7 @@ func (x *AuthAnswer) String() string {
 func (*AuthAnswer) ProtoMessage() {}
 
 func (x *AuthAnswer) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[61]
+	mi := &file_vdb_proto_msgTypes[63]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -4999,7 +5137,7 @@ func (x *AuthAnswer) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthAnswer.ProtoReflect.Descriptor instead.
 func (*AuthAnswer) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{61}
+	return file_vdb_proto_rawDescGZIP(), []int{63}
 }
 
 func (x *AuthAnswer) GetAnswer() []byte {
@@ -5024,7 +5162,7 @@ type AuthReply struct {
 
 func (x *AuthReply) Reset() {
 	*x = AuthReply{}
-	mi := &file_vdb_proto_msgTypes[62]
+	mi := &file_vdb_proto_msgTypes[64]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5036,7 +5174,7 @@ func (x *AuthReply) String() string {
 func (*AuthReply) ProtoMessage() {}
 
 func (x *AuthReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[62]
+	mi := &file_vdb_proto_msgTypes[64]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5049,7 +5187,7 @@ func (x *AuthReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthReply.ProtoReflect.Descriptor instead.
 func (*AuthReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{62}
+	return file_vdb_proto_rawDescGZIP(), []int{64}
 }
 
 func (x *AuthReply) GetResult() AuthResult {
@@ -5110,7 +5248,7 @@ type AuthPass struct {
 
 func (x *AuthPass) Reset() {
 	*x = AuthPass{}
-	mi := &file_vdb_proto_msgTypes[63]
+	mi := &file_vdb_proto_msgTypes[65]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5122,7 +5260,7 @@ func (x *AuthPass) String() string {
 func (*AuthPass) ProtoMessage() {}
 
 func (x *AuthPass) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[63]
+	mi := &file_vdb_proto_msgTypes[65]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5135,7 +5273,7 @@ func (x *AuthPass) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use AuthPass.ProtoReflect.Descriptor instead.
 func (*AuthPass) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{63}
+	return file_vdb_proto_rawDescGZIP(), []int{65}
 }
 
 func (x *AuthPass) GetPassword() []byte {
@@ -5155,7 +5293,7 @@ type Rewrite struct {
 
 func (x *Rewrite) Reset() {
 	*x = Rewrite{}
-	mi := &file_vdb_proto_msgTypes[64]
+	mi := &file_vdb_proto_msgTypes[66]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5167,7 +5305,7 @@ func (x *Rewrite) String() string {
 func (*Rewrite) ProtoMessage() {}
 
 func (x *Rewrite) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[64]
+	mi := &file_vdb_proto_msgTypes[66]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5180,7 +5318,7 @@ func (x *Rewrite) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Rewrite.ProtoReflect.Descriptor instead.
 func (*Rewrite) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{64}
+	return file_vdb_proto_rawDescGZIP(), []int{66}
 }
 
 func (x *Rewrite) GetConnId() uint64 {
@@ -5207,7 +5345,7 @@ type ByteRange struct {
 
 func (x *ByteRange) Reset() {
 	*x = ByteRange{}
-	mi := &file_vdb_proto_msgTypes[65]
+	mi := &file_vdb_proto_msgTypes[67]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5219,7 +5357,7 @@ func (x *ByteRange) String() string {
 func (*ByteRange) ProtoMessage() {}
 
 func (x *ByteRange) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[65]
+	mi := &file_vdb_proto_msgTypes[67]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5232,7 +5370,7 @@ func (x *ByteRange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ByteRange.ProtoReflect.Descriptor instead.
 func (*ByteRange) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{65}
+	return file_vdb_proto_rawDescGZIP(), []int{67}
 }
 
 func (x *ByteRange) GetStart() uint32 {
@@ -5259,7 +5397,7 @@ type RewriteReply struct {
 
 func (x *RewriteReply) Reset() {
 	*x = RewriteReply{}
-	mi := &file_vdb_proto_msgTypes[66]
+	mi := &file_vdb_proto_msgTypes[68]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5271,7 +5409,7 @@ func (x *RewriteReply) String() string {
 func (*RewriteReply) ProtoMessage() {}
 
 func (x *RewriteReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[66]
+	mi := &file_vdb_proto_msgTypes[68]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5284,7 +5422,7 @@ func (x *RewriteReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RewriteReply.ProtoReflect.Descriptor instead.
 func (*RewriteReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{66}
+	return file_vdb_proto_rawDescGZIP(), []int{68}
 }
 
 func (x *RewriteReply) GetUnchanged() bool {
@@ -5316,7 +5454,7 @@ type DdlCaptured struct {
 
 func (x *DdlCaptured) Reset() {
 	*x = DdlCaptured{}
-	mi := &file_vdb_proto_msgTypes[67]
+	mi := &file_vdb_proto_msgTypes[69]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5328,7 +5466,7 @@ func (x *DdlCaptured) String() string {
 func (*DdlCaptured) ProtoMessage() {}
 
 func (x *DdlCaptured) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[67]
+	mi := &file_vdb_proto_msgTypes[69]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5341,7 +5479,7 @@ func (x *DdlCaptured) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DdlCaptured.ProtoReflect.Descriptor instead.
 func (*DdlCaptured) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{67}
+	return file_vdb_proto_rawDescGZIP(), []int{69}
 }
 
 func (x *DdlCaptured) GetConnId() uint64 {
@@ -5412,7 +5550,7 @@ type Event struct {
 
 func (x *Event) Reset() {
 	*x = Event{}
-	mi := &file_vdb_proto_msgTypes[68]
+	mi := &file_vdb_proto_msgTypes[70]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5424,7 +5562,7 @@ func (x *Event) String() string {
 func (*Event) ProtoMessage() {}
 
 func (x *Event) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[68]
+	mi := &file_vdb_proto_msgTypes[70]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5437,7 +5575,7 @@ func (x *Event) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Event.ProtoReflect.Descriptor instead.
 func (*Event) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{68}
+	return file_vdb_proto_rawDescGZIP(), []int{70}
 }
 
 func (x *Event) GetKind() EventKind {
@@ -5528,7 +5666,7 @@ type QueryReceived struct {
 
 func (x *QueryReceived) Reset() {
 	*x = QueryReceived{}
-	mi := &file_vdb_proto_msgTypes[69]
+	mi := &file_vdb_proto_msgTypes[71]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5540,7 +5678,7 @@ func (x *QueryReceived) String() string {
 func (*QueryReceived) ProtoMessage() {}
 
 func (x *QueryReceived) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[69]
+	mi := &file_vdb_proto_msgTypes[71]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5553,7 +5691,7 @@ func (x *QueryReceived) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryReceived.ProtoReflect.Descriptor instead.
 func (*QueryReceived) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{69}
+	return file_vdb_proto_rawDescGZIP(), []int{71}
 }
 
 func (x *QueryReceived) GetConnId() uint64 {
@@ -5586,7 +5724,7 @@ type QueryReceivedReply struct {
 
 func (x *QueryReceivedReply) Reset() {
 	*x = QueryReceivedReply{}
-	mi := &file_vdb_proto_msgTypes[70]
+	mi := &file_vdb_proto_msgTypes[72]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -5598,7 +5736,7 @@ func (x *QueryReceivedReply) String() string {
 func (*QueryReceivedReply) ProtoMessage() {}
 
 func (x *QueryReceivedReply) ProtoReflect() protoreflect.Message {
-	mi := &file_vdb_proto_msgTypes[70]
+	mi := &file_vdb_proto_msgTypes[72]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -5611,7 +5749,7 @@ func (x *QueryReceivedReply) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use QueryReceivedReply.ProtoReflect.Descriptor instead.
 func (*QueryReceivedReply) Descriptor() ([]byte, []int) {
-	return file_vdb_proto_rawDescGZIP(), []int{70}
+	return file_vdb_proto_rawDescGZIP(), []int{72}
 }
 
 func (x *QueryReceivedReply) GetStatement() string {
@@ -5692,7 +5830,7 @@ const file_vdb_proto_rawDesc = "" +
 	"\x02id\x18\x01 \x01(\rR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x18\n" +
 	"\aordered\x18\x03 \x01(\bR\aordered\x12'\n" +
-	"\x0fequality_proven\x18\x04 \x01(\bR\x0eequalityProven\"\xf4\x01\n" +
+	"\x0fequality_proven\x18\x04 \x01(\bR\x0eequalityProven\"\xd9\x02\n" +
 	"\x0eTableOpenReply\x12\x14\n" +
 	"\x05table\x18\x01 \x01(\rR\x05table\x12\x18\n" +
 	"\aversion\x18\x02 \x01(\x04R\aversion\x12\"\n" +
@@ -5700,7 +5838,12 @@ const file_vdb_proto_rawDesc = "" +
 	"\aindexes\x18\x04 \x03(\v2\x0f.vdb.IndexFlagsR\aindexes\x12$\n" +
 	"\x05fetch\x18\x05 \x03(\x0e2\x0e.vdb.FetchModeR\x05fetch\x12!\n" +
 	"\fshadow_check\x18\x06 \x01(\bR\vshadowCheck\x12\x1a\n" +
-	"\bidentity\x18\a \x01(\rR\bidentity\"\xaf\x03\n" +
+	"\bidentity\x18\a \x01(\rR\bidentity\x12!\n" +
+	"\fbatch_update\x18\b \x01(\bR\vbatchUpdate\x12!\n" +
+	"\fbatch_delete\x18\t \x01(\bR\vbatchDelete\x12\x1d\n" +
+	"\n" +
+	"batch_rows\x18\n" +
+	" \x01(\rR\tbatchRows\"\xaf\x03\n" +
 	"\rReadLockFacts\x128\n" +
 	"\x0fstore_lock_type\x18\x01 \x01(\x0e2\x10.vdb.ThrLockTypeR\rstoreLockType\x12;\n" +
 	"\x11store_sql_command\x18\x02 \x01(\x0e2\x0f.vdb.SqlCommandR\x0fstoreSqlCommand\x12/\n" +
@@ -5846,7 +5989,13 @@ const file_vdb_proto_rawDesc = "" +
 	"\x06images\x18\x04 \x01(\v2\v.vdb.ImagesR\x06images\"=\n" +
 	"\x06Delete\x12\x14\n" +
 	"\x05table\x18\x01 \x01(\rR\x05table\x12\x1d\n" +
-	"\x03old\x18\x02 \x01(\v2\v.vdb.RowRefR\x03old\";\n" +
+	"\x03old\x18\x02 \x01(\v2\v.vdb.RowRefR\x03old\"D\n" +
+	"\vUpdateBatch\x12\x14\n" +
+	"\x05table\x18\x01 \x01(\rR\x05table\x12\x1f\n" +
+	"\x04rows\x18\x02 \x03(\v2\v.vdb.UpdateR\x04rows\"D\n" +
+	"\vDeleteBatch\x12\x14\n" +
+	"\x05table\x18\x01 \x01(\rR\x05table\x12\x1f\n" +
+	"\x04rows\x18\x02 \x03(\v2\v.vdb.DeleteR\x04rows\";\n" +
 	"\rAutoIncrement\x12\x14\n" +
 	"\x05table\x18\x01 \x01(\rR\x05table\x12\x14\n" +
 	"\x05count\x18\x02 \x01(\x04R\x05count\"D\n" +
@@ -6128,7 +6277,7 @@ func file_vdb_proto_rawDescGZIP() []byte {
 }
 
 var file_vdb_proto_enumTypes = make([]protoimpl.EnumInfo, 16)
-var file_vdb_proto_msgTypes = make([]protoimpl.MessageInfo, 71)
+var file_vdb_proto_msgTypes = make([]protoimpl.MessageInfo, 73)
 var file_vdb_proto_goTypes = []any{
 	(Origin)(0),                // 0: vdb.Origin
 	(ConnKind)(0),              // 1: vdb.ConnKind
@@ -6189,34 +6338,36 @@ var file_vdb_proto_goTypes = []any{
 	(*InsertReply)(nil),        // 56: vdb.InsertReply
 	(*Update)(nil),             // 57: vdb.Update
 	(*Delete)(nil),             // 58: vdb.Delete
-	(*AutoIncrement)(nil),      // 59: vdb.AutoIncrement
-	(*AutoIncrementReply)(nil), // 60: vdb.AutoIncrementReply
-	(*Truncate)(nil),           // 61: vdb.Truncate
-	(*DeleteAll)(nil),          // 62: vdb.DeleteAll
-	(*DeleteAllReply)(nil),     // 63: vdb.DeleteAllReply
-	(*ColumnDef)(nil),          // 64: vdb.ColumnDef
-	(*IndexDef)(nil),           // 65: vdb.IndexDef
-	(*ForeignKeyDef)(nil),      // 66: vdb.ForeignKeyDef
-	(*TableDefinition)(nil),    // 67: vdb.TableDefinition
-	(*Catalog)(nil),            // 68: vdb.Catalog
-	(*CatalogReply)(nil),       // 69: vdb.CatalogReply
-	(*Alter)(nil),              // 70: vdb.Alter
-	(*AlterReply)(nil),         // 71: vdb.AlterReply
-	(*AlterRows)(nil),          // 72: vdb.AlterRows
-	(*AlterPut)(nil),           // 73: vdb.AlterPut
-	(*Kill)(nil),               // 74: vdb.Kill
-	(*AuthBegin)(nil),          // 75: vdb.AuthBegin
-	(*AuthBeginReply)(nil),     // 76: vdb.AuthBeginReply
-	(*AuthAnswer)(nil),         // 77: vdb.AuthAnswer
-	(*AuthReply)(nil),          // 78: vdb.AuthReply
-	(*AuthPass)(nil),           // 79: vdb.AuthPass
-	(*Rewrite)(nil),            // 80: vdb.Rewrite
-	(*ByteRange)(nil),          // 81: vdb.ByteRange
-	(*RewriteReply)(nil),       // 82: vdb.RewriteReply
-	(*DdlCaptured)(nil),        // 83: vdb.DdlCaptured
-	(*Event)(nil),              // 84: vdb.Event
-	(*QueryReceived)(nil),      // 85: vdb.QueryReceived
-	(*QueryReceivedReply)(nil), // 86: vdb.QueryReceivedReply
+	(*UpdateBatch)(nil),        // 59: vdb.UpdateBatch
+	(*DeleteBatch)(nil),        // 60: vdb.DeleteBatch
+	(*AutoIncrement)(nil),      // 61: vdb.AutoIncrement
+	(*AutoIncrementReply)(nil), // 62: vdb.AutoIncrementReply
+	(*Truncate)(nil),           // 63: vdb.Truncate
+	(*DeleteAll)(nil),          // 64: vdb.DeleteAll
+	(*DeleteAllReply)(nil),     // 65: vdb.DeleteAllReply
+	(*ColumnDef)(nil),          // 66: vdb.ColumnDef
+	(*IndexDef)(nil),           // 67: vdb.IndexDef
+	(*ForeignKeyDef)(nil),      // 68: vdb.ForeignKeyDef
+	(*TableDefinition)(nil),    // 69: vdb.TableDefinition
+	(*Catalog)(nil),            // 70: vdb.Catalog
+	(*CatalogReply)(nil),       // 71: vdb.CatalogReply
+	(*Alter)(nil),              // 72: vdb.Alter
+	(*AlterReply)(nil),         // 73: vdb.AlterReply
+	(*AlterRows)(nil),          // 74: vdb.AlterRows
+	(*AlterPut)(nil),           // 75: vdb.AlterPut
+	(*Kill)(nil),               // 76: vdb.Kill
+	(*AuthBegin)(nil),          // 77: vdb.AuthBegin
+	(*AuthBeginReply)(nil),     // 78: vdb.AuthBeginReply
+	(*AuthAnswer)(nil),         // 79: vdb.AuthAnswer
+	(*AuthReply)(nil),          // 80: vdb.AuthReply
+	(*AuthPass)(nil),           // 81: vdb.AuthPass
+	(*Rewrite)(nil),            // 82: vdb.Rewrite
+	(*ByteRange)(nil),          // 83: vdb.ByteRange
+	(*RewriteReply)(nil),       // 84: vdb.RewriteReply
+	(*DdlCaptured)(nil),        // 85: vdb.DdlCaptured
+	(*Event)(nil),              // 86: vdb.Event
+	(*QueryReceived)(nil),      // 87: vdb.QueryReceived
+	(*QueryReceivedReply)(nil), // 88: vdb.QueryReceivedReply
 }
 var file_vdb_proto_depIdxs = []int32{
 	16, // 0: vdb.Row.values:type_name -> vdb.Value
@@ -6273,26 +6424,28 @@ var file_vdb_proto_depIdxs = []int32{
 	17, // 51: vdb.Update.row:type_name -> vdb.Row
 	21, // 52: vdb.Update.images:type_name -> vdb.Images
 	20, // 53: vdb.Delete.old:type_name -> vdb.RowRef
-	16, // 54: vdb.ColumnDef.default_value:type_name -> vdb.Value
-	64, // 55: vdb.TableDefinition.columns:type_name -> vdb.ColumnDef
-	65, // 56: vdb.TableDefinition.indexes:type_name -> vdb.IndexDef
-	66, // 57: vdb.TableDefinition.foreign_keys:type_name -> vdb.ForeignKeyDef
-	11, // 58: vdb.Catalog.kind:type_name -> vdb.CatalogKind
-	67, // 59: vdb.Catalog.table:type_name -> vdb.TableDefinition
-	22, // 60: vdb.CatalogReply.warnings:type_name -> vdb.Warning
-	12, // 61: vdb.Alter.kinds:type_name -> vdb.AlterKind
-	67, // 62: vdb.Alter.table_def:type_name -> vdb.TableDefinition
-	13, // 63: vdb.AlterReply.verdict:type_name -> vdb.AlterVerdict
-	17, // 64: vdb.AlterPut.rows:type_name -> vdb.Row
-	21, // 65: vdb.AlterPut.images:type_name -> vdb.Images
-	14, // 66: vdb.AuthReply.result:type_name -> vdb.AuthResult
-	81, // 67: vdb.RewriteReply.remove:type_name -> vdb.ByteRange
-	15, // 68: vdb.Event.kind:type_name -> vdb.EventKind
-	69, // [69:69] is the sub-list for method output_type
-	69, // [69:69] is the sub-list for method input_type
-	69, // [69:69] is the sub-list for extension type_name
-	69, // [69:69] is the sub-list for extension extendee
-	0,  // [0:69] is the sub-list for field type_name
+	57, // 54: vdb.UpdateBatch.rows:type_name -> vdb.Update
+	58, // 55: vdb.DeleteBatch.rows:type_name -> vdb.Delete
+	16, // 56: vdb.ColumnDef.default_value:type_name -> vdb.Value
+	66, // 57: vdb.TableDefinition.columns:type_name -> vdb.ColumnDef
+	67, // 58: vdb.TableDefinition.indexes:type_name -> vdb.IndexDef
+	68, // 59: vdb.TableDefinition.foreign_keys:type_name -> vdb.ForeignKeyDef
+	11, // 60: vdb.Catalog.kind:type_name -> vdb.CatalogKind
+	69, // 61: vdb.Catalog.table:type_name -> vdb.TableDefinition
+	22, // 62: vdb.CatalogReply.warnings:type_name -> vdb.Warning
+	12, // 63: vdb.Alter.kinds:type_name -> vdb.AlterKind
+	69, // 64: vdb.Alter.table_def:type_name -> vdb.TableDefinition
+	13, // 65: vdb.AlterReply.verdict:type_name -> vdb.AlterVerdict
+	17, // 66: vdb.AlterPut.rows:type_name -> vdb.Row
+	21, // 67: vdb.AlterPut.images:type_name -> vdb.Images
+	14, // 68: vdb.AuthReply.result:type_name -> vdb.AuthResult
+	83, // 69: vdb.RewriteReply.remove:type_name -> vdb.ByteRange
+	15, // 70: vdb.Event.kind:type_name -> vdb.EventKind
+	71, // [71:71] is the sub-list for method output_type
+	71, // [71:71] is the sub-list for method input_type
+	71, // [71:71] is the sub-list for extension type_name
+	71, // [71:71] is the sub-list for extension extendee
+	0,  // [0:71] is the sub-list for field type_name
 }
 
 func init() { file_vdb_proto_init() }
@@ -6306,7 +6459,7 @@ func file_vdb_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_vdb_proto_rawDesc), len(file_vdb_proto_rawDesc)),
 			NumEnums:      16,
-			NumMessages:   71,
+			NumMessages:   73,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

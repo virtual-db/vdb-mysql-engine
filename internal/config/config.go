@@ -75,6 +75,7 @@ type Config struct {
 	DeltaMaxBytes    uint64
 	AutoIncrementGap uint64
 	InsertBatch      int
+	WriteBatch       int // rows per batched UPDATE/DELETE request; 0: off
 	CountMaxShadowed int
 	SchemaPoll       time.Duration
 	GrantPoll        time.Duration
@@ -301,6 +302,7 @@ func LoadFrom(env func(string) (string, bool), readFile func(string) ([]byte, er
 	c.DeltaMaxBytes = l.uint64(&e, "delta_max_bytes", 0)
 	c.AutoIncrementGap = l.uint64(&e, "auto_increment_gap", 1000000)
 	c.InsertBatch = l.integer(&e, "insert_batch", 1000)
+	c.WriteBatch = l.integer(&e, "write_batch", 1000)
 	c.CountMaxShadowed = l.integer(&e, "count_max_shadowed", 100000)
 	c.SchemaPoll = l.duration(&e, "schema_poll", 60*time.Second)
 	c.GrantPoll = l.duration(&e, "grant_poll", 30*time.Second)

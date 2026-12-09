@@ -19,6 +19,7 @@ lower case without `VDB_`), then defaults. An invalid value stops start-up with 
 | `VDB_BATCH_ROWS`, `VDB_BATCH_BYTES` | 4096, 524288 | Rows and bytes per batch and per Source page (a page shrinks to about `VDB_BATCH_BYTES` from the table's average row size; a scan with a pushed condition reads at most `VDB_BATCH_ROWS` index entries per request) |
 | `VDB_SOURCE_READ_AHEAD` | on | A Source cursor sends its next request while the rows of its last one are being used, from its second batch on, so the Source and VDB work at the same time. Same requests, same snapshot; `off` restores strictly one request at a time |
 | `VDB_INSERT_BATCH`, `VDB_LOOKUP_BATCH` | 1000, 1000 | Rows per bulk insert batch; keys per Source lookup request (each key's rows are paged, about `VDB_BATCH_ROWS` rows per request) |
+| `VDB_WRITE_BATCH` | 1000 | Rows of one `UPDATE` or `DELETE` that vdb.so sends per request (0: one row per request). Off for `UPDATE IGNORE`/`DELETE IGNORE`, statements that call stored routines, tables with triggers for that statement, and tables that a foreign key references with `CASCADE`, `SET NULL` or `SET DEFAULT`; rows are applied in order and stop at the first error, as one at a time |
 | `VDB_SOURCE_MAX_CONNECTIONS` | from the class | Snapshot connections to the Source |
 | `VDB_SOURCE_CONNECT_WAIT` | 5s | Wait for a Source connection |
 | `VDB_SOURCE_REQUEST_TIMEOUT` | 30s | `max_execution_time` of every Source statement |
