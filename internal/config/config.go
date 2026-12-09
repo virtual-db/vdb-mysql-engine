@@ -61,6 +61,7 @@ type Mysqld struct {
 	TmpTableSize    string
 	TemptableMaxRAM string
 	MaxConnections  int
+	ConfDir         string // option files (*.cnf) read after VDB's tuning values
 }
 
 // Config is every setting.
@@ -290,6 +291,7 @@ func LoadFrom(env func(string) (string, bool), readFile func(string) ([]byte, er
 	m.TmpTableSize = l.str("mysqld_tmp_table_size", class.TmpTableSize)
 	m.TemptableMaxRAM = l.str("mysqld_temptable_max_ram", class.TemptableMaxRAM)
 	m.MaxConnections = l.integer(&e, "mysqld_max_connections", class.MaxConnections)
+	m.ConfDir = l.str("mysqld_conf_dir", "/etc/vdb/mysqld.conf.d")
 
 	c.MemoryReserve = l.float(&e, "memory_reserve", 0.10, 0.01, 0.9)
 	c.DeltaMaxBytes = l.uint64(&e, "delta_max_bytes", 0)

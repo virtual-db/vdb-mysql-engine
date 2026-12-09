@@ -36,7 +36,53 @@ lower case without `VDB_`), then defaults. An invalid value stops start-up with 
 | `VDB_COLLATIONS_UNDER_TEST` | empty | **Testing only.** Comma-separated collations treated as proven. Read the warning below before setting it |
 | `VDB_PLUGIN_DIR` | `/var/lib/vdb/plugins` | VDB plugins (none ship in v1) |
 | `VDB_MYSQLD_STOP_TIMEOUT`, `VDB_MYSQLD_RESTART_WINDOW` | 30s, 5m | `mysqld` shutdown; three crashes in the window stop the container |
-| `VDB_MYSQLD_SORT_BUFFER_SIZE` and the other `VDB_MYSQLD_*` sizes | from the class | Override one class value |
+| `VDB_MYSQLD_SORT_BUFFER_SIZE`, `VDB_MYSQLD_JOIN_BUFFER_SIZE`, `VDB_MYSQLD_TMP_TABLE_SIZE`, `VDB_MYSQLD_TEMPTABLE_MAX_RAM`, `VDB_MYSQLD_MAX_CONNECTIONS` | from the class | Override one class value of VDB's `mysqld` (see [Tuning VDB's mysqld](#tuning-vdbs-mysqld)) |
+| `VDB_MYSQLD_CONF_DIR` | `/etc/vdb/mysqld.conf.d` | Option files (`*.cnf`) for any other `mysqld` option; ignored when the directory does not exist |
+
+## Tuning VDB's mysqld
+
+VDB runs its own `mysqld`. You can tune it the way you would tune any MySQL
+server. It is not used like a stock server, though: it builds its temporary
+tables, sorts and joins from Source rows. So VDB's defaults differ from
+MySQL's.
+
+**Class values.** `VDB_ENV_CLASS` picks the starting values. Each one can be
+overridden with its own variable:
+
+| Option (variable) | `small` | `medium` | `large` | MySQL default |
+|---|---|---|---|---|
+| `sort_buffer_size` (`VDB_MYSQLD_SORT_BUFFER_SIZE`) | 256K | 1M | 2M | 256K |
+| `join_buffer_size` (`VDB_MYSQLD_JOIN_BUFFER_SIZE`) | 256K | 1M | 2M | 256K |
+| `tmp_table_size` (`VDB_MYSQLD_TMP_TABLE_SIZE`) | 256M | 512M | 1G | 16M |
+| `temptable_max_ram` (`VDB_MYSQLD_TEMPTABLE_MAX_RAM`) | 1G | 2G | 4G | 3% of RAM, at least 1G |
+| `max_connections` (`VDB_MYSQLD_MAX_CONNECTIONS`) | 50 | 150 | 500 | 151 |
+
+`tmp_table_size` and `temptable_max_ram` are caps. Memory is used only while a
+statement needs a temporary table. A temporary table that outgrows them goes to
+disk in InnoDB. With MySQL's 16M, a semijoin weedout over 2M Source rows took
+33.6 s. With 1G it took 8.1 s.
+
+**Any other option.** Put option files in `VDB_MYSQLD_CONF_DIR`, for example by
+mounting a directory at `/etc/vdb/mysqld.conf.d`. Each file must end in `.cnf`,
+start with `[mysqld]`, and be readable by the `vdb` user:
+
+```ini
+[mysqld]
+tmp_table_size = 1G
+innodb_buffer_pool_size = 512M
+```
+
+VDB writes `my.cnf` at every `mysqld` start in three parts. Later values win:
+1. The class values and `VDB_MYSQLD_*` variables above.
+2. The files in `VDB_MYSQLD_CONF_DIR`, which override part 1.
+3. The settings VDB needs to work, which override the files: data directory,
+   sockets, ports, plug-ins, `default_storage_engine`,
+   `default_tmp_storage_engine`, `tmpdir`, `secure_file_priv`, binary log off,
+   event scheduler off, `local_infile`, `skip_name_resolve`, `partial_revokes`,
+   and the client certificate.
+
+A file with an option `mysqld` does not know stops `mysqld` from starting. VDB
+logs the error.
 
 ## Warning: `VDB_COLLATIONS_UNDER_TEST`
 

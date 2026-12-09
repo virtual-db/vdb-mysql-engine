@@ -34,3 +34,23 @@ func TestVmRSS(t *testing.T) {
 		t.Fatalf("%d %v", n, err)
 	}
 }
+
+// The option files in VDB_MYSQLD_CONF_DIR come after the tuning values and
+// before the settings VDB needs, so they override the first and not the second.
+func TestMyCnfConfDir(t *testing.T) {
+	o := Options{Datadir: "/d", Socket: "/s", VdbSocket: "/v", TmpTableSize: "256M", ConfDir: "/etc/vdb/mysqld.conf.d"}
+	s, _ := RenderMyCnf(o)
+	tune := strings.Index(s, "tmp_table_size = 256M")
+	inc := strings.Index(s, "!includedir /etc/vdb/mysqld.conf.d")
+	need := strings.Index(s, "default_storage_engine = vdb_mysql_storage")
+	if tune < 0 || inc < 0 || need < 0 || !(tune < inc && inc < need) {
+		t.Fatalf("order: tuning %d, include %d, required %d\n%s", tune, inc, need, s)
+	}
+	if !strings.Contains(s[inc:need], "\n[mysqld]\n") {
+		t.Fatal("no [mysqld] group after the include")
+	}
+	o.ConfDir = ""
+	if s, _ := RenderMyCnf(o); strings.Contains(s, "!includedir") {
+		t.Fatal("include without a directory")
+	}
+}

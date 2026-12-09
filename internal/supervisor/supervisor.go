@@ -45,6 +45,7 @@ type Options struct {
 	TemptableMaxRAM                                string
 	MaxConnections                                 int
 	TmpDir, FilesDir, ClientCert, ClientKey        string
+	ConfDir                                        string // empty: no !includedir
 }
 
 // RenderMyCnf renders the option file.
@@ -91,7 +92,19 @@ func (s *Supervisor) options(networking bool) Options {
 		PluginDir: filepath.Join(s.cfg.Basedir, "lib", "plugin"), VdbSocket: s.vdbSocket, Port: s.cfg.ListenPort,
 		Networking: networking, SortBuffer: s.cfg.SortBuffer, JoinBuffer: s.cfg.JoinBuffer, TmpTableSize: s.cfg.TmpTableSize,
 		TemptableMaxRAM: s.cfg.TemptableMaxRAM, MaxConnections: s.cfg.MaxConnections, TmpDir: s.cfg.TmpDir,
-		FilesDir: s.cfg.FilesDir, ClientCert: s.cfg.ClientCert, ClientKey: s.cfg.ClientKey}
+		FilesDir: s.cfg.FilesDir, ClientCert: s.cfg.ClientCert, ClientKey: s.cfg.ClientKey, ConfDir: confDir(s.cfg.ConfDir)}
+}
+
+// confDir returns dir when it is a directory, so the option file includes it;
+// mysqld refuses to start on an !includedir it cannot open.
+func confDir(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+		return ""
+	}
+	return dir
 }
 
 func (s *Supervisor) myCnf() string { return filepath.Join(s.cfg.Datadir, "my.cnf") }
