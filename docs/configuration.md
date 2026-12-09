@@ -36,7 +36,7 @@ lower case without `VDB_`), then defaults. An invalid value stops start-up with 
 | `VDB_COLLATIONS_UNDER_TEST` | empty | **Testing only.** Comma-separated collations treated as proven. Read the warning below before setting it |
 | `VDB_PLUGIN_DIR` | `/var/lib/vdb/plugins` | VDB plugins (none ship in v1) |
 | `VDB_MYSQLD_STOP_TIMEOUT`, `VDB_MYSQLD_RESTART_WINDOW` | 30s, 5m | `mysqld` shutdown; three crashes in the window stop the container |
-| `VDB_MYSQLD_SORT_BUFFER_SIZE`, `VDB_MYSQLD_JOIN_BUFFER_SIZE`, `VDB_MYSQLD_TMP_TABLE_SIZE`, `VDB_MYSQLD_TEMPTABLE_MAX_RAM`, `VDB_MYSQLD_MAX_CONNECTIONS` | from the class | Override one class value of VDB's `mysqld` (see [Tuning VDB's mysqld](#tuning-vdbs-mysqld)) |
+| `VDB_MYSQLD_SORT_BUFFER_SIZE`, `VDB_MYSQLD_JOIN_BUFFER_SIZE`, `VDB_MYSQLD_TMP_TABLE_SIZE`, `VDB_MYSQLD_TEMPTABLE_MAX_RAM`, `VDB_MYSQLD_INNODB_BUFFER_POOL_SIZE`, `VDB_MYSQLD_MAX_CONNECTIONS` | from the class | Override one class value of VDB's `mysqld` (see [Tuning VDB's mysqld](#tuning-vdbs-mysqld)) |
 | `VDB_MYSQLD_CONF_DIR` | `/etc/vdb/mysqld.conf.d` | Option files (`*.cnf`) for any other `mysqld` option; ignored when the directory does not exist |
 
 ## Tuning VDB's mysqld
@@ -55,12 +55,14 @@ overridden with its own variable:
 | `join_buffer_size` (`VDB_MYSQLD_JOIN_BUFFER_SIZE`) | 256K | 1M | 2M | 256K |
 | `tmp_table_size` (`VDB_MYSQLD_TMP_TABLE_SIZE`) | 256M | 512M | 1G | 16M |
 | `temptable_max_ram` (`VDB_MYSQLD_TEMPTABLE_MAX_RAM`) | 1G | 2G | 4G | 3% of RAM, at least 1G |
+| `innodb_buffer_pool_size` (`VDB_MYSQLD_INNODB_BUFFER_POOL_SIZE`) | 256M | 512M | 1G | 128M |
 | `max_connections` (`VDB_MYSQLD_MAX_CONNECTIONS`) | 50 | 150 | 500 | 151 |
 
 `tmp_table_size` and `temptable_max_ram` are caps. Memory is used only while a
 statement needs a temporary table. A temporary table that outgrows them goes to
-disk in InnoDB. With MySQL's 16M, a semijoin weedout over 2M Source rows took
-33.6 s. With 1G it took 8.1 s.
+disk in InnoDB and is read back through `innodb_buffer_pool_size`. A semijoin
+weedout over 2M Source rows took 33.6 s with 16M temp tables and a 32M pool,
+and 8.4 s with the `small` values above.
 
 **Any other option.** Put option files in `VDB_MYSQLD_CONF_DIR`, for example by
 mounting a directory at `/etc/vdb/mysqld.conf.d`. Each file must end in `.cnf`,
