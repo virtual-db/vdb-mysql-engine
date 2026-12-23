@@ -13,6 +13,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 	"github.com/virtual-db/vdb-mysql-engine/internal/logx"
 	"github.com/virtual-db/vdb-mysql-engine/internal/mysqldef"
 
@@ -57,21 +58,21 @@ type Handler struct {
 	proven *collations.Proven
 	cfg    Config
 	auto   *autoinc.Counters
+	locks  *lock.Manager
 
 	mu    sync.Mutex
 	conns map[uint64]*conn
 }
 
 // New returns a Handler.
-func New(api core.DriverAPI, st *stats.Stats, proven *collations.Proven, cfg Config) *Handler {
+func New(api core.DriverAPI, locks *lock.Manager, st *stats.Stats, proven *collations.Proven, cfg Config) *Handler {
 	if cfg.BatchRows <= 0 {
 		cfg.BatchRows = 4096
 	}
 	if cfg.BatchBytes <= 0 {
 		cfg.BatchBytes = 512 * 1024
 	}
-	api.Locks().Define(innodb.Modes())
-	return &Handler{api: api, stats: st, proven: proven, cfg: cfg, auto: autoinc.New(api, cfg.AutoIncrementGap), conns: map[uint64]*conn{}}
+	return &Handler{api: api, locks: locks, stats: st, proven: proven, cfg: cfg, auto: autoinc.New(api, cfg.AutoIncrementGap), conns: map[uint64]*conn{}}
 }
 
 // Hello accepts data and kill connections.
@@ -206,7 +207,8 @@ type conn struct {
 	ctx      core.StmtContext
 	iso      innodb.Isolation
 	fkChecks bool
-	stmtMark core.LockMark
+	stmtMark lock.Mark
+	lockWait time.Duration // the statement's innodb_lock_wait_timeout
 	waited   bool
 	// newLocks holds, for the current request, the rows whose record lock a
 	// locking read newly created, by lock key, with the read's mode; the
@@ -323,6 +325,7 @@ func (c *conn) handle(op protocol.Op, body []byte) (any, error) {
 		c.iso = innodb.Isolation{Level: m.Isolation, Autocommit: m.Autocommit}
 		c.fkChecks = m.ForeignKeyChecks
 		c.ctx = toStmtContext(m, c.iso)
+		c.lockWait = time.Duration(m.LockWaitMs) * time.Millisecond
 		s, err := c.session()
 		if err != nil {
 			return nil, err
@@ -333,7 +336,7 @@ func (c *conn) handle(op protocol.Op, body []byte) (any, error) {
 		if err := s.StmtBegin(c.ctx); err != nil {
 			return nil, err
 		}
-		c.stmtMark = s.LockMark()
+		c.stmtMark = c.h.locks.Mark(s.TxID())
 		// Tell vdb.so whether this statement's Unlocks would release
 		// anything, so it sends none when they would not (one round trip
 		// per row a locking scan rejects).
@@ -351,7 +354,9 @@ func (c *conn) handle(op protocol.Op, body []byte) (any, error) {
 			c.closeScans()
 			err = s.StmtRollback()
 			if c.iso.ReleaseOnStatementRollback() {
-				c.h.api.Locks().ReleaseSince(s, c.stmtMark)
+				if tx := s.TxID(); tx != 0 {
+					c.h.locks.ReleaseSince(tx, c.stmtMark)
+				}
 			}
 		case protocol.OpCommit:
 			c.closeScans()

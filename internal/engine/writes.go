@@ -16,11 +16,22 @@ import (
 
 	"github.com/virtual-db/vdb-mysql-engine/internal/fk"
 	"github.com/virtual-db/vdb-mysql-engine/internal/innodb"
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 	"github.com/virtual-db/vdb-mysql-engine/protocol"
 )
 
-func (c *conn) lock(s core.Session, r core.Resource, mode core.LockMode) error {
-	return c.h.api.Locks().Acquire(s, r, mode, c.onWait)
+func (c *conn) lock(s core.Session, r lock.Resource, mode lock.Mode) error {
+	_, err := c.lockNew(s, r, mode)
+	return err
+}
+
+// lockNew is lock that also reports whether it stored a new lock.
+func (c *conn) lockNew(s core.Session, r lock.Resource, mode lock.Mode) (bool, error) {
+	tx, killed, err := s.Transaction()
+	if err != nil {
+		return false, err
+	}
+	return c.h.locks.AcquireNew(lock.Waiter{Tx: tx, Conn: c.id, Timeout: c.lockWait, Killed: killed, OnWait: c.onWait}, r, mode)
 }
 
 // readLocks returns the hooks of a locking read in protocol mode m through
@@ -47,7 +58,7 @@ func (c *conn) readLocks(s core.Session, m protocol.LockMode, t core.TableID, id
 	}
 	rl := &core.ReadLocks{
 		Row: func(t core.TableID, key core.KeyImage) error {
-			created, err := c.h.api.Locks().AcquireNew(s, core.Resource{Table: t, Point: key}, rowMode, c.onWait)
+			created, err := c.lockNew(s, lock.Resource{Table: t, Point: key}, rowMode)
 			if err != nil {
 				return err
 			}
@@ -72,7 +83,7 @@ func (c *conn) readLocks(s core.Session, m protocol.LockMode, t core.TableID, id
 // index entry (its columns plus the identity key's) does not hold. A read
 // through the identity key locks only that key's entries, which are the
 // clustered records. cols nil means every column.
-func (c *conn) locksRecord(t core.TableID, idx core.IndexID, cols core.ColumnSet, mode core.LockMode) bool {
+func (c *conn) locksRecord(t core.TableID, idx core.IndexID, cols core.ColumnSet, mode lock.Mode) bool {
 	d, ok := c.h.api.Catalog().Table(t)
 	if !ok {
 		return true
@@ -133,8 +144,8 @@ func changed(d *core.TableDef, oldRow, row core.Row) func(core.IndexID) bool {
 // column when cols is nil. An index whose columns the read did not fetch is
 // probed whole: the record lock then waits for any interval on that index,
 // which is stricter than InnoDB, never looser.
-func (c *conn) probeEntries(s core.Session, t core.TableID, row core.Row, cols core.ColumnSet, mode core.LockMode, want func(core.IndexID) bool) error {
-	idxs := c.h.api.Locks().RangeIndexes(s, t)
+func (c *conn) probeEntries(s core.Session, t core.TableID, row core.Row, cols core.ColumnSet, mode lock.Mode, want func(core.IndexID) bool) error {
+	idxs := c.h.locks.RangeIndexes(s.TxID(), t)
 	if want != nil {
 		kept := idxs[:0:0]
 		for _, idx := range idxs {
@@ -173,7 +184,7 @@ func (c *conn) probeEntries(s core.Session, t core.TableID, row core.Row, cols c
 	probe := innodb.EntryWait(mode)
 	for _, idx := range idxs {
 		ix := d.Index(idx)
-		r := core.Resource{Table: t, Index: idx, Range: &core.ImageRange{}}
+		r := lock.Resource{Table: t, Index: idx, Range: &core.ImageRange{}}
 		if ix != nil && covered(have, ix.Columns) {
 			if ims == nil {
 				all, err := c.onImages(t, []core.Row{full})
@@ -221,7 +232,9 @@ func (c *conn) unlockRow(s core.Session, t core.TableID, ref core.RowRef, newLoc
 	if !ok {
 		return
 	}
-	c.h.api.Locks().ReleaseMode(s, innodb.Row(t, ref.SourceKey, ref.PK.Image), mode, c.stmtMark)
+	if tx := s.TxID(); tx != 0 {
+		c.h.locks.ReleaseMode(tx, innodb.Row(t, ref.SourceKey, ref.PK.Image), mode, c.stmtMark)
+	}
 }
 
 // noteLock records, for the current request's replies, whether the read in
@@ -284,7 +297,7 @@ func (c *conn) deleteAll(s core.Session, t core.TableID) (*protocol.DeleteAllRep
 	if c.iso.Gaps() {
 		mode = innodb.IntervalX
 	}
-	if err := c.lock(s, core.Resource{Table: t, Whole: true}, mode); err != nil {
+	if err := c.lock(s, lock.Resource{Table: t, Whole: true}, mode); err != nil {
 		return nil, err
 	}
 	n, declined, err := s.DeleteAll(t)
@@ -374,7 +387,7 @@ func (c *conn) insertLocks(s core.Session, d *core.TableDef, row core.Row, ims [
 
 // fk returns the foreign-key checker for this connection.
 func (c *conn) fk(s core.Session) *fk.Checker {
-	return &fk.Checker{API: c.h.api, W: c, Images: c.onImages, Wait: c.onWait, Probe: c.probeEntries}
+	return &fk.Checker{API: c.h.api, W: c, Images: c.onImages, Lock: c.lock, Probe: c.probeEntries}
 }
 
 // insertRows locks and checks each row, then inserts the rows that passed
