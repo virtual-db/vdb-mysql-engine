@@ -8,6 +8,8 @@ import (
 	"context"
 	"crypto/tls"
 	"fmt"
+	"github.com/virtual-db/vdb-mysql-engine/internal/innodb"
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 	"github.com/virtual-db/vdb-mysql-engine/internal/logx"
 	"strconv"
 	"strings"
@@ -57,6 +59,7 @@ type Server struct {
 	ctl         *control.Control
 	grants      *grants.Manager
 	rebuild     *rebuild.Rebuilder
+	locks       *lock.Manager
 	engine      *engine.Handler
 	stmts       *statements.Handler
 	stats       *stats.Stats
@@ -77,7 +80,10 @@ type Server struct {
 
 // New returns a Server.
 func New(cfg *config.Config, api core.DriverAPI, src *source.Adapter, sup *supervisor.Supervisor) *Server {
-	return &Server{cfg: cfg, api: api, src: src, sup: sup, state: "starting", done: make(chan struct{}), metrics: metrics.New()}
+	locks := lock.New(api)
+	locks.Define(innodb.Modes())
+	api.OnTransactionEnd(locks.ReleaseAll)
+	return &Server{cfg: cfg, api: api, locks: locks, src: src, sup: sup, state: "starting", done: make(chan struct{}), metrics: metrics.New()}
 }
 
 func (s *Server) setState(st string) {
@@ -247,7 +253,7 @@ func (s *Server) mysqldExec(ctx context.Context, stmt string) error { return s.c
 
 // Step 7: the plug-in protocol socket.
 func (s *Server) listen(ctx context.Context) error {
-	s.engine = engine.New(s.api, s.stats, s.proven, engine.Config{BatchRows: s.cfg.Source.BatchRows, BatchBytes: s.cfg.Source.BatchBytes, InsertBatch: s.cfg.InsertBatch, WriteBatch: s.cfg.WriteBatch, AutoIncrementGap: s.cfg.AutoIncrementGap,
+	s.engine = engine.New(s.api, s.locks, s.stats, s.proven, engine.Config{BatchRows: s.cfg.Source.BatchRows, BatchBytes: s.cfg.Source.BatchBytes, InsertBatch: s.cfg.InsertBatch, WriteBatch: s.cfg.WriteBatch, AutoIncrementGap: s.cfg.AutoIncrementGap,
 		StatementStarted: s.src.StatementStarted, ConnectionEnded: s.src.ConnectionEnded})
 	st, err := statements.New(s.api, func() bool { return s.api.HasHandlers("vdb.query.received.intercept") })
 	if err != nil {

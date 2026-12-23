@@ -14,17 +14,18 @@ package innodb
 import (
 	core "github.com/virtual-db/vdb-core"
 
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 	"github.com/virtual-db/vdb-mysql-engine/protocol"
 )
 
 // Lock modes.
 const (
-	RecordS         core.LockMode = iota // shared record lock
-	RecordX                              // exclusive record lock
-	Gap                                  // gap lock: blocks inserts only
-	IntervalS                            // the record and gap locks of every row in a range, shared
-	IntervalX                            // the same, exclusive
-	InsertIntention                      // waits for gap and interval locks; not kept
+	RecordS         lock.Mode = iota // shared record lock
+	RecordX                          // exclusive record lock
+	Gap                              // gap lock: blocks inserts only
+	IntervalS                        // the record and gap locks of every row in a range, shared
+	IntervalX                        // the same, exclusive
+	InsertIntention                  // waits for gap and interval locks; not kept
 	// RecordWaitS and RecordWaitX wait like a record lock and are not kept:
 	// a row a locking scan reads inside its own interval (plan 03 L1).
 	RecordWaitS
@@ -38,8 +39,8 @@ const (
 )
 
 // Modes is the definition passed to core.Locks.Define once at start.
-func Modes() core.LockModes {
-	return core.LockModes{
+func Modes() lock.Modes {
+	return lock.Modes{
 		Names: []string{"RECORD_S", "RECORD_X", "GAP", "INTERVAL_S", "INTERVAL_X", "INSERT_INTENTION",
 			"RECORD_WAIT_S", "RECORD_WAIT_X", "ENTRY_WAIT_S", "ENTRY_WAIT_X"},
 		Conflicts: conflicts,
@@ -48,15 +49,15 @@ func Modes() core.LockModes {
 	}
 }
 
-func waitOnly(m core.LockMode) bool { return m >= InsertIntention }
+func waitOnly(m lock.Mode) bool { return m >= InsertIntention }
 
-func exclusive(m core.LockMode) bool {
+func exclusive(m lock.Mode) bool {
 	return m == RecordX || m == IntervalX || m == RecordWaitX || m == EntryWaitX
 }
 
 // Wait returns the wait-only mode of a record lock mode, for a row inside an
 // interval the transaction holds.
-func Wait(record core.LockMode) core.LockMode {
+func Wait(record lock.Mode) lock.Mode {
 	if record == RecordX {
 		return RecordWaitX
 	}
@@ -65,7 +66,7 @@ func Wait(record core.LockMode) core.LockMode {
 
 // EntryWait returns the mode that probes a row's index entries for a record
 // lock mode.
-func EntryWait(record core.LockMode) core.LockMode {
+func EntryWait(record lock.Mode) lock.Mode {
 	if record == RecordX {
 		return EntryWaitX
 	}
@@ -76,7 +77,7 @@ func EntryWait(record core.LockMode) core.LockMode {
 // by another transaction: gap locks never conflict with each other; an
 // insert intention waits for any gap or interval lock covering its image;
 // record and interval locks follow shared and exclusive rules.
-func conflicts(held, wanted core.LockMode, _, _ core.Resource) bool {
+func conflicts(held, wanted lock.Mode, _, _ lock.Resource) bool {
 	switch {
 	case wanted == InsertIntention:
 		return held == Gap || held == IntervalS || held == IntervalX
@@ -90,7 +91,7 @@ func conflicts(held, wanted core.LockMode, _, _ core.Resource) bool {
 	}
 }
 
-func covers(held, wanted core.LockMode) bool {
+func covers(held, wanted lock.Mode) bool {
 	switch wanted {
 	case RecordS:
 		return held == RecordS || held == RecordX
@@ -102,7 +103,7 @@ func covers(held, wanted core.LockMode) bool {
 
 // Record returns the record lock mode for a protocol lock mode, and false for
 // a plain read.
-func Record(m protocol.LockMode) (core.LockMode, bool) {
+func Record(m protocol.LockMode) (lock.Mode, bool) {
 	switch m {
 	case protocol.LockMode_LOCK_SHARED:
 		return RecordS, true
@@ -113,7 +114,7 @@ func Record(m protocol.LockMode) (core.LockMode, bool) {
 }
 
 // Interval returns the interval lock mode matching a record lock mode.
-func Interval(record core.LockMode) core.LockMode {
+func Interval(record lock.Mode) lock.Mode {
 	if record == RecordX {
 		return IntervalX
 	}
@@ -121,25 +122,25 @@ func Interval(record core.LockMode) core.LockMode {
 }
 
 // Row is the resource of a row's record lock.
-func Row(t core.TableID, sk core.SourceKey, img core.KeyImage) core.Resource {
-	return core.Resource{Table: t, Point: core.LockKey(sk, img)}
+func Row(t core.TableID, sk core.SourceKey, img core.KeyImage) lock.Resource {
+	return lock.Resource{Table: t, Point: core.LockKey(sk, img)}
 }
 
 // UniqueKey is the resource of a unique key's record lock on an index that is
 // not the identity key.
-func UniqueKey(t core.TableID, idx core.IndexID, img core.KeyImage) core.Resource {
+func UniqueKey(t core.TableID, idx core.IndexID, img core.KeyImage) lock.Resource {
 	k := core.KeyImage{'u', byte(idx >> 8), byte(idx)}
-	return core.Resource{Table: t, Point: append(k, img...)}
+	return lock.Resource{Table: t, Point: append(k, img...)}
 }
 
 // Point is the resource of an insert intention at one image of an index.
-func Point(t core.TableID, idx core.IndexID, img core.KeyImage) core.Resource {
-	return core.Resource{Table: t, Index: idx, Point: img}
+func Point(t core.TableID, idx core.IndexID, img core.KeyImage) lock.Resource {
+	return lock.Resource{Table: t, Index: idx, Point: img}
 }
 
 // Span is the resource of a gap or interval lock over a range of an index.
-func Span(t core.TableID, idx core.IndexID, r core.ImageRange) core.Resource {
-	return core.Resource{Table: t, Index: idx, Range: &r}
+func Span(t core.TableID, idx core.IndexID, r core.ImageRange) lock.Resource {
+	return lock.Resource{Table: t, Index: idx, Range: &r}
 }
 
 // Isolation is a session's isolation level and what it means on the core.

@@ -16,6 +16,7 @@ import (
 	core "github.com/virtual-db/vdb-core"
 
 	"github.com/virtual-db/vdb-mysql-engine/internal/innodb"
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 )
 
 // MaxDepth is InnoDB's cascade depth limit.
@@ -56,11 +57,12 @@ type Checker struct {
 	API    core.DriverAPI
 	W      Writer
 	Images ImageFunc
-	Wait   core.WaitFunc
+	// Lock takes a lock for the session's transaction.
+	Lock func(s core.Session, r lock.Resource, mode lock.Mode) error
 	// Probe makes a record lock wait for other transactions' interval locks
 	// on the row's entries in the indexes want selects (vdb-mysql-engine#6);
 	// nil skips it.
-	Probe func(s core.Session, t core.TableID, row core.Row, cols core.ColumnSet, mode core.LockMode, want func(core.IndexID) bool) error
+	Probe func(s core.Session, t core.TableID, row core.Row, cols core.ColumnSet, mode lock.Mode, want func(core.IndexID) bool) error
 }
 
 func values(row core.Row, cols []uint16) (core.Row, bool) {
@@ -99,9 +101,9 @@ func refused(t core.TableID, name string) error {
 
 // rowLocks locks each row a read through index idx returns in mode, through
 // the lock table; the probe, as on InnoDB, covers only idx.
-func (c *Checker) rowLocks(s core.Session, idx core.IndexID, mode core.LockMode) *core.ReadLocks {
+func (c *Checker) rowLocks(s core.Session, idx core.IndexID, mode lock.Mode) *core.ReadLocks {
 	rl := &core.ReadLocks{Row: func(t core.TableID, key core.KeyImage) error {
-		return c.API.Locks().Acquire(s, core.Resource{Table: t, Point: key}, mode, c.Wait)
+		return c.Lock(s, lock.Resource{Table: t, Point: key}, mode)
 	}}
 	if c.Probe != nil {
 		rl.Probe = func(t core.TableID, row core.Row, cols core.ColumnSet) error {

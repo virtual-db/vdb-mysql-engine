@@ -10,13 +10,14 @@ import (
 	core "github.com/virtual-db/vdb-core"
 
 	. "github.com/virtual-db/vdb-mysql-engine/internal/innodb"
+	"github.com/virtual-db/vdb-mysql-engine/internal/lock"
 	"github.com/virtual-db/vdb-mysql-engine/protocol"
 )
 
 func TestMatrix(t *testing.T) {
 	m := Modes()
 	cases := []struct {
-		held, wanted core.LockMode
+		held, wanted lock.Mode
 		conflict     bool
 	}{
 		{RecordS, RecordS, false},
@@ -45,16 +46,16 @@ func TestMatrix(t *testing.T) {
 		{RecordX, EntryWaitX, false},
 	}
 	for i, c := range cases {
-		if got := m.Conflicts(c.held, c.wanted, core.Resource{}, core.Resource{}); got != c.conflict {
+		if got := m.Conflicts(c.held, c.wanted, lock.Resource{}, lock.Resource{}); got != c.conflict {
 			t.Errorf("case %d (%s held, %s wanted): conflict = %v, want %v", i, m.Names[c.held], m.Names[c.wanted], got, c.conflict)
 		}
 	}
-	for _, mode := range []core.LockMode{InsertIntention, RecordWaitS, RecordWaitX, EntryWaitS, EntryWaitX} {
+	for _, mode := range []lock.Mode{InsertIntention, RecordWaitS, RecordWaitX, EntryWaitS, EntryWaitX} {
 		if !m.WaitOnly(mode) {
 			t.Errorf("%s must be wait-only", m.Names[mode])
 		}
 	}
-	for _, mode := range []core.LockMode{RecordS, RecordX, Gap, IntervalS, IntervalX} {
+	for _, mode := range []lock.Mode{RecordS, RecordX, Gap, IntervalS, IntervalX} {
 		if m.WaitOnly(mode) {
 			t.Errorf("%s must be kept", m.Names[mode])
 		}

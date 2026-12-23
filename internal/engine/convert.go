@@ -5,7 +5,6 @@ package engine
 
 import (
 	"github.com/virtual-db/vdb-mysql-engine/internal/mysqldef"
-	"time"
 
 	core "github.com/virtual-db/vdb-core"
 
@@ -106,7 +105,7 @@ func toStmtContext(m *protocol.StmtBegin, iso innodb.Isolation) core.StmtContext
 		eval[s.Name] = s.Value
 	}
 	return core.StmtContext{Database: m.Database, Snapshot: iso.Scope(), View: iso.View(),
-		LockWait: time.Duration(m.LockWaitMs) * time.Millisecond, Eval: eval, ReadOnly: m.ReadOnly, Digest: m.Digest}
+		Eval: eval, ReadOnly: m.ReadOnly, Digest: m.Digest}
 }
 
 func kindOf(k core.TableKind) protocol.TableKind {

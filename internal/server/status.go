@@ -34,7 +34,7 @@ func (s *Server) statusRows(core.SessionInfo) [][]string {
 	state, mysqldV := s.state, s.mysqldV
 	s.mu.Unlock()
 	ds := s.api.DeltaStats()
-	ls := s.api.LockStats()
+	ls := s.locks.Stats()
 	ms := s.api.MemoryStats()
 	grantMode := "grant tables"
 	if s.grants != nil && s.grants.Fallback() {
@@ -258,7 +258,7 @@ func (s *Server) registerMetrics() {
 			set("vdb_delta_rows", "table="+names[t.Table], float64(t.DeltaRows))
 			set("vdb_delta_table_bytes", "table="+names[t.Table], float64(t.Bytes))
 		}
-		ls := s.api.LockStats()
+		ls := s.locks.Stats()
 		set("vdb_lock_entries", "", float64(ls.Entries))
 		set("vdb_lock_bytes", "", float64(ls.Bytes))
 		set("vdb_lock_waits_total", "", float64(ls.Waits))
