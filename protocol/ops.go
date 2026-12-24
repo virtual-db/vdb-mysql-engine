@@ -66,6 +66,7 @@ const (
 	OpDdlCaptured   Op = 0x72
 	OpEvent         Op = 0x73
 	OpQueryReceived Op = 0x74
+	OpConnect       Op = 0x75 // an Event of kind CONNECT that waits for the answer: an error refuses the login
 )
 
 // Frames that are not replies.
@@ -94,7 +95,7 @@ var opNames = map[Op]string{
 	OpAlter: "Alter", OpAlterRows: "AlterRows", OpAlterPut: "AlterPut", OpSessionEnd: "SessionEnd",
 	OpKill: "Kill", OpAuthBegin: "AuthBegin", OpAuthAnswer: "AuthAnswer", OpAuthPass: "AuthPass",
 	OpAuthAbort: "AuthAbort", OpRewrite: "Rewrite", OpPing: "Ping", OpDdlCaptured: "DdlCaptured",
-	OpEvent: "Event", OpQueryReceived: "QueryReceived", OpImagesNeeded: "ImagesNeeded",
+	OpEvent: "Event", OpQueryReceived: "QueryReceived", OpConnect: "Connect", OpImagesNeeded: "ImagesNeeded",
 	OpWaiting: "Waiting", OpError: "Error",
 }
 

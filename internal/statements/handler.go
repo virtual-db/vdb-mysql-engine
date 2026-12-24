@@ -1,5 +1,5 @@
 // Package statements is the event-channel handler (implementation plan doc 09
-// §5): Rewrite, Ping, DdlCaptured, Event and QueryReceived from the
+// §5): Rewrite, Ping, DdlCaptured, Event, QueryReceived and Connect from the
 // statements plug-in.
 package statements
 
@@ -106,6 +106,16 @@ func (h *Handler) Serve(c *protocol.Conn, _ *protocol.Hello) {
 				continue
 			}
 			_ = c.Reply(op, &protocol.QueryReceivedReply{Statement: q})
+		case protocol.OpConnect:
+			var m protocol.Event
+			if err := protocol.Decode(body, &m); err != nil {
+				return
+			}
+			if err := h.connect(&m); err != nil {
+				_ = c.Fail(&protocol.Error{Code: uint32(core.ErrRefused), Message: err.Error()})
+				continue
+			}
+			_ = c.Reply(op, &protocol.Empty{})
 		default:
 			_ = c.Fail(&protocol.Error{Code: protocol.CodeProtocol, Message: "unexpected op on an event connection"})
 			return
@@ -147,13 +157,30 @@ func (h *Handler) captured(m *protocol.DdlCaptured) error {
 		Engine: mysqldef.Encode(mysqldef.Object{Statement: m.Statement, SQLMode: m.SqlMode, Definer: m.Definer})})
 }
 
+// connect runs vdb.connection.opened for a client that mysqld has let in; an
+// error refuses it. mysqld also reports the logins it refused itself, with
+// their error code: those opened no connection, and mysqld reports no
+// disconnect for them.
+func (h *Handler) connect(m *protocol.Event) error {
+	if m.ErrorCode != 0 {
+		return nil
+	}
+	h.mu.Lock()
+	h.conns[m.ConnId] = [2]string{m.Account, m.Host}
+	h.mu.Unlock()
+	err := h.api.ConnectionOpened(m.ConnId, m.Account, m.Host)
+	if err != nil {
+		h.mu.Lock()
+		delete(h.conns, m.ConnId)
+		h.mu.Unlock()
+	}
+	return err
+}
+
 func (h *Handler) event(m *protocol.Event) {
 	switch m.Kind {
-	case protocol.EventKind_EVENT_CONNECT:
-		h.mu.Lock()
-		h.conns[m.ConnId] = [2]string{m.Account, m.Host}
-		h.mu.Unlock()
-		_ = h.api.ConnectionOpened(m.ConnId, m.Account, m.Host)
+	case protocol.EventKind_EVENT_CONNECT: // a version 2 vdb.so
+		_ = h.connect(m)
 	case protocol.EventKind_EVENT_DISCONNECT:
 		h.mu.Lock()
 		delete(h.conns, m.ConnId)
