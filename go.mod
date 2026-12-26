@@ -6,6 +6,7 @@ require (
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/tidwall/btree v1.8.2
 	github.com/virtual-db/vdb-core v0.1.0-alpha.6
+	github.com/virtual-db/vdb-mysql-storage v0.0.0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 	vitess.io/vitess v0.24.5
@@ -24,3 +25,5 @@ require (
 	google.golang.org/genproto/googleapis/rpc v0.0.0-20261118221215-c8830f628b3f // indirect
 	google.golang.org/grpc v1.85.0 // indirect
 )
+
+replace github.com/virtual-db/vdb-mysql-storage => ../vdb-mysql-storage

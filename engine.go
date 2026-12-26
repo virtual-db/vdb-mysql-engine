@@ -1,111 +1,80 @@
-// Package engine is VDB's MySQL-family engine (implementation plan doc 09
-// §1): one Driver that vdb-core runs, built from a Config and core.DriverAPI,
-// in the shape vdb-mysql-driver had. Everything else is internal: the
-// plug-in protocol server, the Source adapter, identity, discovery, the
-// supervisor and the vdb schema. The composition root never reaches inside.
+// Package engine is VDB's storage engine for MySQL: the storage library with
+// MySQL's answers, behind the interface through which vdb-mysql reaches
+// storage. It starts nothing and imports nothing of VDB but the storage
+// library.
 //
-//	cfg, err := engine.ConfigFromEnv()
-//	app := core.New(cfg.CoreConfig())
-//	driver := engine.NewDriver(cfg, app.DriverAPI())
-//	app.UseDriver(driver)
-//	err = app.Run()
+//	eng, err := engine.New(settings, host)
+//	err = eng.Connect(ctx)
+//	// hand eng.Serve and eng.ServeKill to the socket, eng.Source to vdb-core
 package engine
 
 import (
-	"log/slog"
-	"os"
-
-	core "github.com/virtual-db/vdb-core"
-
-	"github.com/virtual-db/vdb-mysql-engine/internal/collations"
-	"github.com/virtual-db/vdb-mysql-engine/internal/config"
-	"github.com/virtual-db/vdb-mysql-engine/internal/server"
-	"github.com/virtual-db/vdb-mysql-engine/internal/source"
-	"github.com/virtual-db/vdb-mysql-engine/internal/supervisor"
+	"github.com/virtual-db/vdb-mysql-engine/host"
+	storage "github.com/virtual-db/vdb-mysql-storage"
 )
 
-// CollationsProven reports whether the collation proof suite's results
-// (proven.yaml) cover a mysqld release. vdb-mysql's image build runs it and
-// fails without them (vdb-mysql#23): on an unproven release every
-// non-binary string index would read whole tables.
-func CollationsProven(release string) bool { return collations.Listed(release) }
+// The names in the engine's interface. They are the storage library's.
+type (
+	SourceSettings = storage.SourceSettings
+	Range          = storage.Range
+	Source         = storage.Source
+	TableInfo      = storage.TableInfo
+	ColumnInfo     = storage.ColumnInfo
+	IndexInfo      = storage.IndexInfo
+	ForeignKeyInfo = storage.ForeignKeyInfo
+	TableText      = storage.TableText
+	ObjectText     = storage.ObjectText
+	Figures        = storage.Figures
+	Product        = storage.Product
+	Rows           = storage.Rows
+	FKAction       = storage.FKAction
+)
 
-// Config holds every engine setting (plan doc 13 §3).
-type Config struct {
-	c *config.Config
-}
+// The referential actions, object kinds and the vdb schema's NULL.
+const (
+	FKRestrict = storage.FKRestrict
+	FKNoAction = storage.FKNoAction
+	FKCascade  = storage.FKCascade
+	FKSetNull  = storage.FKSetNull
 
-// ConfigFromEnv reads VDB_* variables and /etc/vdb/vdb.yaml, applies
-// defaults and environment classes, and validates. It also installs the
-// log/slog handler the configuration names (D-82): JSON by default, text with
-// VDB_LOG_FORMAT=text.
-func ConfigFromEnv() (Config, error) {
-	c, err := config.Load()
-	if err != nil {
-		setupLogging("json")
-		return Config{}, err
-	}
-	setupLogging(c.LogFormat)
-	return Config{c: c}, nil
-}
+	View      = storage.View
+	Procedure = storage.Procedure
+	Function  = storage.Function
+	Trigger   = storage.Trigger
 
-// CoreConfig returns the settings the engine passes to vdb-core.
-func (c Config) CoreConfig() core.Config {
-	return core.Config{
-		PluginDir:        c.c.PluginDir,
-		MemoryReserve:    c.c.MemoryReserve,
-		DeltaMaxBytes:    c.c.DeltaMaxBytes,
-		CountDeclineKeys: c.c.CountMaxShadowed,
-		LookupBatch:      c.c.Source.LookupBatch,
-	}
-}
+	NULL = storage.NULL
+)
 
-// Driver is the engine. It implements core.Server, core.SourceProvider and
-// core.MemoryProber.
-type Driver struct {
-	srv *server.Server
-	src *source.Adapter
-	sup *supervisor.Supervisor
-}
-
+// Helpers of the vdb schema and the catalog.
 var (
-	_ core.Server         = (*Driver)(nil)
-	_ core.SourceProvider = (*Driver)(nil)
-	_ core.MemoryProber   = (*Driver)(nil)
+	Time         = storage.Time
+	SchemaTables = storage.SchemaTables
+	Namespace    = storage.Namespace
 )
 
-// Version is set at build time by the binary that embeds the engine.
-var Version = "dev"
-
-// NewDriver builds the engine. Nothing starts until Run.
-func NewDriver(cfg Config, api core.DriverAPI) *Driver {
-	src := source.New(cfg.c.Source) // not connected yet
-	sup := supervisor.New(cfg.c.Mysqld, cfg.c.Socket, cfg.c.MysqldSocket)
-	srv := server.New(cfg.c, api, src, sup)
-	srv.Version = Version
-	return &Driver{srv: srv, src: src, sup: sup}
+// Settings are what the engine is built from.
+type Settings struct {
+	Source SourceSettings
+	// Release is the mysqld release the image runs; it picks the proven
+	// collations.
+	Release string
+	// CollationsUnderTest are treated as proven; for the proof suite only.
+	CollationsUnderTest []string
+	InsertBatch         int
+	WriteBatch          int // rows per batched UPDATE/DELETE request; 0: off
+	AutoIncrementGap    uint64
 }
 
-// Run executes the start-up steps and blocks until Stop or a fatal error.
-func (d *Driver) Run() error { return d.srv.Run() }
+// Engine is MySQL's storage.
+type Engine struct{ *storage.Storage }
 
-// Stop stops the engine.
-func (d *Driver) Stop() error { return d.srv.Stop() }
-
-// Source returns the Source adapter the core reads through.
-func (d *Driver) Source() core.Source { return d.src }
-
-// MemoryProbe returns the resident memory of vdb-mysql and mysqld together.
-func (d *Driver) MemoryProbe() (uint64, error) { return supervisor.MemoryProbe(d.sup)() }
-
-func setupLogging(format string) {
-	opts := &slog.HandlerOptions{Level: slog.LevelInfo}
-	if os.Getenv("VDB_LOG_LEVEL") == "debug" {
-		opts.Level = slog.LevelDebug
+// New builds storage with MySQL's answers. h is what storage needs from
+// vdb-core.
+func New(s Settings, h host.DriverAPI) (*Engine, error) {
+	st, err := storage.New(storage.Settings{Source: s.Source, CollationsUnderTest: s.CollationsUnderTest,
+		InsertBatch: s.InsertBatch, WriteBatch: s.WriteBatch, AutoIncrementGap: s.AutoIncrementGap}, h, mysql{release: s.Release})
+	if err != nil {
+		return nil, err
 	}
-	var h slog.Handler = slog.NewJSONHandler(os.Stderr, opts)
-	if format == "text" {
-		h = slog.NewTextHandler(os.Stderr, opts)
-	}
-	slog.SetDefault(slog.New(h))
+	return &Engine{st}, nil
 }
