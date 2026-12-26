@@ -14,3 +14,7 @@ func (mysql) BeforeDDL(storage.DDL, storage.Tables) error { return nil }
 func (mysql) Lookup(_ *host.TableDef, _ host.IndexID, lock storage.LockMode) storage.LookupPlan {
 	return storage.LookupPlan{Lock: lock}
 }
+
+// TableData tells vdb.so nothing more about a table: mysqld reads foreign keys
+// from its own dictionary.
+func (mysql) TableData(*host.TableDef) []byte { return nil }
