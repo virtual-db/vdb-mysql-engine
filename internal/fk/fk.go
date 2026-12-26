@@ -169,6 +169,17 @@ func references(f mysqldef.ForeignKey, t *core.TableDef) bool {
 	return strings.EqualFold(f.ParentDB, mysqldef.DB(t)) && strings.EqualFold(f.ParentTable, t.Name)
 }
 
+// SelfReferencing reports whether one of the table's foreign keys references
+// the table itself, so a row's parent can be a row of the same statement.
+func SelfReferencing(d *core.TableDef) bool {
+	for _, f := range mysqldef.Tab(d).ForeignKeys {
+		if references(f, d) {
+			return true
+		}
+	}
+	return false
+}
+
 func (c *Checker) children(parent *core.TableDef) []childFK {
 	var out []childFK
 	for _, t := range c.API.Catalog().Tables() {
