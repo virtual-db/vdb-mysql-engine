@@ -47,9 +47,8 @@ const (
 
 // Helpers of the vdb schema and the catalog.
 var (
-	Time         = storage.Time
-	SchemaTables = storage.SchemaTables
-	Namespace    = storage.Namespace
+	Time      = storage.Time
+	Namespace = storage.Namespace
 )
 
 // Settings are what the engine is built from.
@@ -78,3 +77,6 @@ func New(s Settings, h host.DriverAPI) (*Engine, error) {
 	}
 	return &Engine{st}, nil
 }
+
+// SchemaTables returns the CREATE TABLE statements of the vdb schema.
+func SchemaTables() []string { return storage.SchemaTables("vdb_mysql_storage") }
