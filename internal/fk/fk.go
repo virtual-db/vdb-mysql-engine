@@ -132,6 +132,11 @@ func (c *Checker) CheckParent(s core.Session, child *core.TableDef, fk mysqldef.
 	if !pix.EqualityProven {
 		return refused(child.ID, fk.Name)
 	}
+	if references(fk, child) {
+		if own, ok := values(row, pix.Columns); ok && equal(own, vals) {
+			return nil // the row is its own parent
+		}
+	}
 	img, err := c.keyImage(&parent, pix.ID, pix.Columns, vals)
 	if err != nil {
 		return err
@@ -160,11 +165,15 @@ type childFK struct {
 // HasChildren reports whether a foreign key references the table.
 func (c *Checker) HasChildren(parent *core.TableDef) bool { return len(c.children(parent)) > 0 }
 
+func references(f mysqldef.ForeignKey, t *core.TableDef) bool {
+	return strings.EqualFold(f.ParentDB, mysqldef.DB(t)) && strings.EqualFold(f.ParentTable, t.Name)
+}
+
 func (c *Checker) children(parent *core.TableDef) []childFK {
 	var out []childFK
 	for _, t := range c.API.Catalog().Tables() {
 		for _, f := range mysqldef.Tab(&t).ForeignKeys {
-			if strings.EqualFold(f.ParentDB, mysqldef.DB(parent)) && strings.EqualFold(f.ParentTable, parent.Name) {
+			if references(f, parent) {
 				out = append(out, childFK{child: t, fk: f})
 			}
 		}
