@@ -43,17 +43,13 @@ func colExpr(c core.ColumnDef) string {
 	return Ident(c.Name)
 }
 
-// identityCols returns the identity key's columns, or every column for
-// tables without a usable key.
+// identityCols returns the identity key's columns, or, for tables without a
+// usable key, every column that comes from the Source.
 func identityCols(d *core.TableDef) []uint16 {
 	if cols := d.IdentityColumns(); cols != nil {
 		return cols
 	}
-	all := make([]uint16, len(d.Columns))
-	for i := range all {
-		all[i] = uint16(i)
-	}
-	return all
+	return mysqldef.FetchedColumns(d)
 }
 
 func project(d *core.TableDef, cols core.ColumnSet) projection {

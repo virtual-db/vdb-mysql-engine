@@ -145,6 +145,19 @@ func Idx(ix *core.IndexDef) Index {
 	return decode[Index](ix.Engine)
 }
 
+// FetchedColumns returns the columns whose values come from the Source: not
+// virtual ones, nor those a client added. A row of a table without a usable
+// key is identified by them, both when it is read and when it is changed.
+func FetchedColumns(d *core.TableDef) []uint16 {
+	var out []uint16
+	for i, c := range d.Columns {
+		if c.Fetch == core.FromSource || c.Fetch == core.Transformed {
+			out = append(out, uint16(i))
+		}
+	}
+	return out
+}
+
 // Tab returns a table's MySQL part.
 func Tab(d *core.TableDef) Table { return decode[Table](d.Engine) }
 
