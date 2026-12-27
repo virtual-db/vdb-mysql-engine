@@ -33,8 +33,8 @@ type Handler struct {
 	Drops  int64
 }
 
-// New returns a Handler. intercept reports whether a handler is attached to
-// vdb.query.received.intercept.
+// New returns a Handler. intercept reports whether a handler is attached to a
+// point of vdb.query.received.
 func New(api core.DriverAPI, intercept func() bool) (*Handler, error) {
 	p, err := sqlparser.New(sqlparser.Options{MySQLServerVersion: "8.4.0"})
 	if err != nil {

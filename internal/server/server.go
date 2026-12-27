@@ -251,11 +251,22 @@ func (s *Server) mysqldQuerier(ctx context.Context, sql string) ([][]string, err
 
 func (s *Server) mysqldExec(ctx context.Context, stmt string) error { return s.ctl.Exec(ctx, stmt) }
 
+// queryHandled reports whether any handler is attached to vdb.query.received,
+// so that the plug-in has to send it each statement and wait.
+func (s *Server) queryHandled() bool {
+	for _, point := range []string{"build_context", "intercept", "emit"} {
+		if s.api.HasHandlers("vdb.query.received." + point) {
+			return true
+		}
+	}
+	return false
+}
+
 // Step 7: the plug-in protocol socket.
 func (s *Server) listen(ctx context.Context) error {
 	s.engine = engine.New(s.api, s.locks, s.stats, s.proven, engine.Config{BatchRows: s.cfg.Source.BatchRows, BatchBytes: s.cfg.Source.BatchBytes, InsertBatch: s.cfg.InsertBatch, WriteBatch: s.cfg.WriteBatch, AutoIncrementGap: s.cfg.AutoIncrementGap,
 		StatementStarted: s.src.StatementStarted, ConnectionEnded: s.src.ConnectionEnded})
-	st, err := statements.New(s.api, func() bool { return s.api.HasHandlers("vdb.query.received.intercept") })
+	st, err := statements.New(s.api, s.queryHandled)
 	if err != nil {
 		return err
 	}

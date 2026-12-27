@@ -43,6 +43,26 @@ type Log struct {
 	TotalUs atomic.Int64
 }
 
+// EventPayload is the record as the vdb.source.requested event carries it: the
+// fields of core's SourceRequestedPayload, the table as "database.table" and the
+// duration in microseconds.
+func (r Record) EventPayload() map[string]any {
+	table := r.Table
+	if r.Schema != "" && table != "" {
+		table = r.Schema + "." + table
+	}
+	return map[string]any{
+		"ConnectionID": r.ConnID,
+		"Digest":       r.Digest,
+		"Shape":        r.Shape,
+		"Table":        table,
+		"DurationUs":   r.Duration.Microseconds(),
+		"Rows":         r.Rows,
+		"Bytes":        r.Bytes,
+		"Error":        r.Error,
+	}
+}
+
 // NewLog returns a log of size records, writing to path when set. The ring
 // is not allocated up front: it grows as records arrive, so a large
 // VDB_SOURCE_LOG_SIZE costs memory only for the records actually kept.

@@ -71,7 +71,7 @@ func (a *Adapter) SetEmitter(emit func(event string, payload any)) {
 	a.emit = emit
 	a.Log = NewLog(a.cfg.LogSize, a.cfg.LogFile, func(r Record) {
 		if a.emit != nil {
-			a.emit("vdb.source.requested", r)
+			a.emit("vdb.source.requested", r.EventPayload())
 		}
 	})
 }
