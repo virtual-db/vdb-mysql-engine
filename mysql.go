@@ -51,6 +51,9 @@ func findRows(v any) uint64 {
 	return 0
 }
 
+// LockRules: MySQL's InnoDB rules are the library's defaults.
+func (mysql) LockRules() storage.LockRules { return storage.LockRules{} }
+
 // ForeignKeyAction writes the words as InnoDB's error messages do.
 func (mysql) ForeignKeyAction(a storage.FKAction) string {
 	switch a {
