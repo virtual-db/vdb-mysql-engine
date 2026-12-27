@@ -158,7 +158,7 @@ func TestKill(t *testing.T) {
 
 type full struct{}
 
-func (full) Reserve(int, string) error { return &core.Error{Code: core.ErrLockMemory} }
+func (full) ReserveFor(uint64, int, string) error { return &core.Error{Code: core.ErrLockMemory} }
 
 func TestLockMemory(t *testing.T) {
 	m := newM(full{})

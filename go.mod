@@ -5,7 +5,7 @@ go 1.27.4
 require (
 	github.com/go-sql-driver/mysql v1.10.2
 	github.com/tidwall/btree v1.8.2
-	github.com/virtual-db/vdb-core v0.1.0-alpha.6
+	github.com/virtual-db/vdb-core v0.1.0-alpha.6.0.20261227033058-7127d4f702f0
 	google.golang.org/protobuf v1.36.12
 	gopkg.in/yaml.v3 v3.0.1
 	vitess.io/vitess v0.24.5
@@ -13,7 +13,6 @@ require (
 
 require (
 	filippo.io/edwards25519 v1.2.0 // indirect
-	github.com/AnqorDX/dispatch v0.0.1-alpha-1 // indirect
 	github.com/AnqorDX/pipeline v0.0.1-alpha-1 // indirect
 	github.com/golang/glog v1.2.5 // indirect
 	github.com/lmittmann/tint v1.2.1 // indirect

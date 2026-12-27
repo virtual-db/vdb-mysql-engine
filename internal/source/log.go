@@ -27,6 +27,15 @@ type Record struct {
 	Error    string        `json:"error,omitempty"`
 }
 
+// MarshalJSON writes the duration in microseconds, as its key says.
+func (r Record) MarshalJSON() ([]byte, error) {
+	type plain Record
+	return json.Marshal(struct {
+		plain
+		Duration int64 `json:"duration_us"`
+	}{plain(r), r.Duration.Microseconds()})
+}
+
 // Log is the request log. Safe for concurrent use.
 type Log struct {
 	mu      sync.Mutex

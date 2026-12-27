@@ -57,7 +57,7 @@ type txLocks struct {
 
 // Reserver is the memory guard's interface.
 type Reserver interface {
-	Reserve(n int, kind string) error
+	ReserveFor(conn uint64, n int, kind string) error
 }
 
 // Manager is the environment's lock table. Safe for concurrent use.
@@ -312,7 +312,7 @@ func (m *Manager) AcquireNew(w Waiter, r Resource, mode Mode) (bool, error) {
 				return false, nil
 			}
 			if m.mem != nil {
-				if err := m.mem.Reserve(EntrySize, "lock"); err != nil {
+				if err := m.mem.ReserveFor(w.Conn, EntrySize, "lock"); err != nil {
 					m.mu.Unlock()
 					return false, err
 				}
