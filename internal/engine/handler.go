@@ -591,7 +591,12 @@ func (c *conn) closeScans() {
 }
 
 func (c *conn) tableOpen(m *protocol.TableOpen) (proto.Message, error) {
-	d, ok := c.h.api.Catalog().TableByName(mysqldef.NS(m.Database), m.Table)
+	// The session's view: CREATE TABLE ... SELECT opens its own new table.
+	s, err := c.session()
+	if err != nil {
+		return nil, err
+	}
+	d, ok := s.TableByName(mysqldef.NS(m.Database), m.Table)
 	if !ok {
 		return nil, &core.Error{Code: core.ErrRefused, Msg: "table " + m.Database + "." + m.Table + " is not in VDB's catalog of record"}
 	}
