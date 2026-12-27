@@ -87,3 +87,16 @@ func TestNullableKeyPagesByKeyset(t *testing.T) {
 		t.Fatalf("a nullable key column pages by keyset too: %s", sql)
 	}
 }
+
+// A table without a usable key is ordered by the columns the Source has: not
+// by a virtual one, nor by one a client added.
+func TestKeylessOrder(t *testing.T) {
+	d := abTable()
+	d.Identity, d.Indexes = core.WholeRow, nil
+	d.Columns[1].Fetch = core.Virtual
+	d.Columns = append(d.Columns, core.ColumnDef{Name: "added", Pos: 3, Fetch: core.Default, Engine: intCol})
+	sql := PageSQL(d, core.ColumnSet{0, 1, 2, 3}, 0, nil, false, core.Forward, 10)
+	if !strings.HasSuffix(sql, " ORDER BY `a`, `id` LIMIT 10") || strings.Contains(sql, "`b`") || strings.Contains(sql, "added") {
+		t.Error(sql)
+	}
+}

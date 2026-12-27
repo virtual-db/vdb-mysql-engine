@@ -476,6 +476,23 @@ func perRow(err error) bool {
 	return ok && ce.Code == core.ErrRefused
 }
 
+// sourceRef returns ref with Whole reduced to the columns that come from the
+// Source, for a table without a usable key: vdb-core makes the row's Source
+// key from Whole, and the Source adapter makes it from those columns.
+func (c *conn) sourceRef(t core.TableID, ref core.RowRef) core.RowRef {
+	d, ok := c.h.api.Catalog().Table(t)
+	if !ok || d.Identity != core.WholeRow || ref.Origin != core.OriginSource || len(ref.Whole) != len(d.Columns) {
+		return ref
+	}
+	cols := mysqldef.FetchedColumns(&d)
+	whole := make(core.Row, len(cols))
+	for i, col := range cols {
+		whole[i] = ref.Whole[col]
+	}
+	ref.Whole = whole
+	return ref
+}
+
 // UpdateRow updates a row with InnoDB's locks and foreign-key rules; depth is
 // the cascade depth (0 for a client statement).
 func (c *conn) UpdateRow(s core.Session, t core.TableID, old core.RowRef, oldRow, row core.Row, images []core.KeyImage, depth int, via string) error {
@@ -509,7 +526,7 @@ func (c *conn) UpdateRow(s core.Session, t core.TableID, old core.RowRef, oldRow
 			return err
 		}
 	}
-	return s.Update(t, old, row, images)
+	return s.Update(t, c.sourceRef(t, old), row, images)
 }
 
 // DeleteRow deletes a row with InnoDB's locks and foreign-key rules.
@@ -527,7 +544,7 @@ func (c *conn) DeleteRow(s core.Session, t core.TableID, old core.RowRef, oldRow
 			return err
 		}
 	}
-	return s.Delete(t, old)
+	return s.Delete(t, c.sourceRef(t, old))
 }
 
 func sameCols(a, b core.Row, cols []uint16) bool {
