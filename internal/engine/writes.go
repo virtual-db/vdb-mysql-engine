@@ -396,6 +396,21 @@ func (c *conn) fk(s core.Session) *fk.Checker {
 func (c *conn) insertRows(s core.Session, t core.TableID, rows []core.Row, ims [][]core.KeyImage) ([]error, error) {
 	out := make([]error, len(rows))
 	d, ok := c.h.api.Catalog().Table(t)
+	if ok && c.fkChecks && len(rows) > 1 && fk.SelfReferencing(&d) {
+		// A row's parent can be an earlier row of the same call.
+		for i := range rows {
+			var im [][]core.KeyImage
+			if i < len(ims) {
+				im = ims[i : i+1]
+			}
+			res, err := c.insertRows(s, t, rows[i:i+1], im)
+			if err != nil {
+				return out, err
+			}
+			out[i] = res[0]
+		}
+		return out, nil
+	}
 	var keep []int
 	for i, row := range rows {
 		var im []core.KeyImage
