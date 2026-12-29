@@ -24,6 +24,10 @@ github.com/stretchr/testify v1.11.1 h1:7s2iGBzp5EwR7/aIZr8ao5+dra3wiQyKjjFuvgVKu
 github.com/stretchr/testify v1.11.1/go.mod h1:wZwfW3scLgRK+23gO65QZefKpKQRnfz6sD981Nm4B6U=
 github.com/tidwall/btree v1.8.2 h1:mTY5iM4UTh2e80TG7RHDQQmnAY3xGNQA/DbU0olkhkA=
 github.com/tidwall/btree v1.8.2/go.mod h1:jBbTdUWhSZClZWoDg54VnvV7/54modSOzDN7VXftj1A=
+github.com/virtual-db/vdb-core/types v0.1.0-alpha.8 h1:AUhZlHq7ugZSh3Qmd4FmOPd3gTtPW9h1OzIjtgRVwXQ=
+github.com/virtual-db/vdb-core/types v0.1.0-alpha.8/go.mod h1:DFMn0qiWBWF3+c8qzDd2Rv3BdKVEsAAxJU0LglMPjbA=
+github.com/virtual-db/vdb-mysql-storage v0.1.0-alpha.8 h1:y5tHxJM4gx8KnJ+c2ZR1NXUdWPlX5Qk1LJqdYd6ZIA0=
+github.com/virtual-db/vdb-mysql-storage v0.1.0-alpha.8/go.mod h1:yQkm8kHmkKynWMA7eYlGlZVB/a3SMw/kaqrPk4VEHrM=
 go.uber.org/goleak v1.3.0 h1:2K3zAYmnTNqV73imy9J1T3WC+gmCePx2hEGkimedGto=
 go.uber.org/goleak v1.3.0/go.mod h1:CoHD4mav9JJNrW/WLlf7HGZPjdw8EucARQHekz1X6bE=
 golang.org/x/net v0.60.0 h1:79p50tfZlm0J9YfoDsSi639qSXNGVwEzOPLCxM2FsYU=
