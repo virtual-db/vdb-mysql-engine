@@ -8,7 +8,7 @@ lower case without `VDB_`), then defaults. An invalid value stops start-up with 
 | `VDB_SOURCE_HOST`, `VDB_SOURCE_PORT` | required, 3306 | The Source |
 | `VDB_SOURCE_USER`, `VDB_SOURCE_PASSWORD` or `VDB_SOURCE_PASSWORD_FILE` | required | The service account |
 | `VDB_SOURCE_DATABASES` | every visible database | Comma-separated databases to expose |
-| `VDB_SOURCE_TLS_FINGERPRINT` | empty | SHA-256 of a self-signed Source certificate to trust (`tls.md`) |
+| `VDB_SOURCE_SSL_CA` | empty | PEM file of the CA to check the Source certificate against; empty checks nothing (`tls.md`) |
 | `VDB_ENV_ID` | host name | Tags every Source statement's comment |
 | `VDB_ENV_CLASS` | `small` | `small`, `medium` or `large`: `mysqld` buffers and connection limits |
 | `VDB_LISTEN_PORT` | 3306 | The client port |

@@ -2,7 +2,7 @@
 
 One container runs two processes as user `vdb`: `vdb-mysql` and the `mysqld` it supervises.
 
-1. **Start.** `vdb-mysql` connects to the Source over verified TLS, discovers its databases, tables, views,
+1. **Start.** `vdb-mysql` connects to the Source (over TLS when it offers it, `tls.md`), discovers its databases, tables, views,
    routines and accounts, opens the plug-in socket `/run/vdb/vdb.sock`, copies the template data directory, starts
    `mysqld` without networking, rebuilds every object from the catalog of record, then restarts `mysqld` with its
    client port open. The port opens only when the environment is complete.

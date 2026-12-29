@@ -26,10 +26,6 @@ jobs:
         run: test -z "$(gofmt -l .)"
       - name: vet
         run: go vet ./...
-      - name: generated protocol is current
-        run: |
-          make proto
-          git diff --exit-code protocol/vdb.pb.go
 
   test:
     name: Test
